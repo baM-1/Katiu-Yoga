@@ -21,6 +21,8 @@ from katiu.classes import service as classes
 from katiu.classes.models import ClassSession, Plan, ScheduleSlot
 from katiu.core import clock
 from katiu.core.db import engine
+from katiu.flow import service as flow
+from katiu.flow.models import FlowClass, FlowStatus
 from katiu.importing.service import ImportReport, seed_current_plans
 from katiu.students.models import Student
 from katiu.students.repository import StudentRepository
@@ -71,6 +73,19 @@ def main() -> None:
                         if rnd.random() < 0.85:
                             toggle_paid(db, cls.id or 0, s.id or 0, cls.date)
         classes.generate_sessions(db, today)
+        if not db.exec(select(FlowClass)).first():
+            # Flow: el corte anterior entero (dado y pagado) y el actual hasta ayer.
+            prev = flow.previous_period(flow.period_of(today))
+            prev_start, _ = flow.period_bounds(prev)
+            flow.generate(db, prev_start, ahead=(today - prev_start).days + 14)
+            past = db.exec(select(FlowClass).where(FlowClass.date < today)).all()
+            for i, fc in enumerate(past):
+                fc.status = FlowStatus.SKIPPED if i == 3 else FlowStatus.GIVEN
+                db.add(fc)
+            db.commit()
+            owed = flow.summary(db, prev).owed_cents
+            if owed:
+                flow.record_payment(db, prev, prev.replace(day=26), owed)
     print("✓ Demo lista: demo@katiu.local / demo-namaste")
 
 

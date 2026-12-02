@@ -26,7 +26,7 @@ img, svg { display: block; }
 .page {
   max-width: 36rem;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-4) calc(var(--nav-h) + var(--space-8) + env(safe-area-inset-bottom));
+  padding: var(--space-6) var(--space-4) calc(var(--nav-h) + var(--nav-gap) + var(--space-8) + env(safe-area-inset-bottom));
 }
 .page--bare { padding-bottom: var(--space-8); }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }

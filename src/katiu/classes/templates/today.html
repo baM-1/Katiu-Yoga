@@ -1,4 +1,15 @@
 {% extends "base.html" %}
+{% macro trend(t, money=false) -%}
+{%- set arrow = {"up": "↑", "down": "↓", "same": "="}[t.direction] -%}
+{%- set before = eur(t.before, decimals=false) if money else t.before -%}
+<span class="trend trend--{{ t.direction }}" title="Mismo tramo del mes anterior: {{ before }}">
+  <span aria-hidden="true">{{ arrow }}</span>
+  {%- if t.pct is not none %} {{ t.pct | abs }} %{% else %} antes {{ before }}{% endif %}
+  <span class="visually-hidden">frente al mes anterior ({{ before }})</span>
+</span>
+{%- endmacro %}
+{% macro short_date(d) -%}{{ ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"][d.weekday()] }} {{ d.day }} {{ month_short(d) }}{%- endmacro %}
+
 {% block content %}
 <header class="page-head">
   <div>
@@ -7,32 +18,163 @@
   </div>
   <span class="logo" role="img" aria-label="Katiu Yoga"></span>
 </header>
-{% include "partials/divider.html" %}
+{% if error %}<p class="notice notice--error" role="alert">No se pudo confirmar esa clase. Recarga y vuelve a probar.</p>{% endif %}
 
-{% if todays %}
-  {% set live = todays | rejectattr("session.cancelled") | list %}
-  {% if live %}
-  <p class="lede">{{ "Hoy tienes una clase" if live | length == 1 else "Hoy tienes " ~ (live | length) ~ " clases" }}. Que fluya el prana.</p>
-  {% else %}
-  <p class="lede">La clase de hoy está cancelada. Savasana oficial.</p>
-  {% endif %}
-  <div class="stack mt-4">
-    {% for card in todays %}{% with is_today=true %}{% include "_class_card.html" %}{% endwith %}{% endfor %}
+{% if hero %}
+<section class="hero hero--next" aria-labelledby="proxima">
+  <div class="hero__top">
+    <p class="hero__eyebrow" id="proxima">Lo próximo · {{ "Flow" if hero.kind == "flow" else "Particular" }}</p>
+    <span class="chip{% if hero.day == today %} chip--mint{% endif %}">{{ "Hoy" if hero.day == today else short_date(hero.day) | capitalize }}</span>
   </div>
-{% else %}
-  <p class="lede">Hoy no hay clase. Savasana oficial.</p>
-{% endif %}
-
-{% if upcoming %}
-<section class="section">
-  <h2>Próximas</h2>
-  <div class="stack">
-    {% for card in upcoming %}{% with is_today=false %}{% include "_class_card.html" %}{% endwith %}{% endfor %}
+  <p class="hero__num">{{ hero.start_time.strftime("%H:%M") }}</p>
+  <p class="hero__sub">{{ hero.title }} · {{ hero.duration_min }} min
+    {%- if hero.kind == "particular" and hero.attendees %} · {{ hero.attendees }} {{ "apuntada" if hero.attendees == 1 else "apuntadas" }}{% endif %}</p>
+  <div class="hero__actions">
+    {% if hero.confirmed %}
+      <span class="chip chip--mint chip--lg">{{ icon("check") }} {{ "Confirmada y contada" if hero.kind == "flow" else "Confirmada" }}</span>
+    {% else %}
+      <form method="post" action="{{ '/flow/clases/%d/estado' % hero.id if hero.kind == 'flow' else '/clases/%d/confirmar' % hero.id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+        {% if hero.kind == "flow" %}<input type="hidden" name="estado" value="given"><input type="hidden" name="volver" value="/">{% endif %}
+        <button class="cta" type="submit">Confirmo<span class="cta__go">{{ icon("check") }}</span></button>
+      </form>
+    {% endif %}
+    {% if hero.kind == "particular" %}
+      <a class="btn btn--on-dark" href="/clases/{{ hero.id }}">{{ "Pasar lista" if hero.day == today else "Ver clase" }}</a>
+    {% else %}
+      <a class="btn btn--on-dark" href="/flow#c-{{ hero.id }}">Ver Flow</a>
+    {% endif %}
   </div>
 </section>
 {% endif %}
 
-{% if not todays and not upcoming %}
+{% if todays %}
+<section class="section">
+  <h2>Clases de hoy</h2>
+  <div class="stack">
+    {% for card in todays %}{% with is_today=true %}{% include "_class_card.html" %}{% endwith %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if private or flows %}
+<section class="section">
+  <h2>Próximas</h2>
+  <div class="next-groups">
+    <div>
+      <p class="eyebrow">Particulares</p>
+      {% if private %}
+      <ul class="mini-list" role="list">
+        {% for c in private %}
+        <li><a class="mini-row" href="/clases/{{ c.id }}">
+          <span class="mini-row__time">{{ c.start_time.strftime("%H:%M") }}</span>
+          <span class="mini-row__main"><b>{{ c.title }}</b><span>{{ "Hoy" if c.day == today else short_date(c.day) | capitalize }}{% if c.attendees %} · {{ c.attendees }} apuntadas{% endif %}</span></span>
+          {% if c.confirmed %}<span class="pill pill--ok">{{ icon("check") }}<span class="visually-hidden">Confirmada</span></span>{% endif %}
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted mini-empty">Nada a la vista. Savasana oficial.</p>{% endif %}
+    </div>
+    <div>
+      <p class="eyebrow">Flow</p>
+      {% if flows %}
+      <ul class="mini-list" role="list">
+        {% for c in flows %}
+        <li><a class="mini-row mini-row--flow" href="/flow#c-{{ c.id }}">
+          <span class="mini-row__time">{{ c.start_time.strftime("%H:%M") }}</span>
+          <span class="mini-row__main"><b>Flow</b><span>{{ "Hoy" if c.day == today else short_date(c.day) | capitalize }} · {{ c.duration_min }} min</span></span>
+          {% if c.confirmed %}<span class="pill pill--ok">{{ icon("check") }}<span class="visually-hidden">Confirmada</span></span>{% endif %}
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted mini-empty">Sin clases de Flow a la vista.</p>{% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="section" aria-labelledby="numeros">
+  <div class="spread section-head">
+    <h2 id="numeros">Tu mes en números</h2>
+    <p class="eyebrow">{{ stats.month_name }} · vs. {{ stats.compare_label }}</p>
+  </div>
+
+  <div class="total-card">
+    <div class="spread">
+      <p class="tile__label">Ingresos totales</p>
+      {{ trend(stats.total_income, money=true) }}
+    </div>
+    <p class="total-card__num">{{ eur(stats.total_income.now, decimals=false) }}</p>
+    <svg class="split" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <rect class="split__track" x="0" y="0" width="100" height="8" rx="4"/>
+      {% if stats.total_income.now %}
+      <rect class="split__private" x="0" y="0" width="{{ 100 - stats.flow_share }}" height="8"/>
+      <rect class="split__flow" x="{{ 100 - stats.flow_share }}" y="0" width="{{ stats.flow_share }}" height="8"/>
+      {% endif %}
+    </svg>
+    <p class="split__legend">
+      <span><i class="dot dot--private"></i>Particulares {{ eur(stats.private_income.now, decimals=false) }}</span>
+      <span><i class="dot dot--flow"></i>Flow {{ eur(stats.flow_income.now, decimals=false) }}</span>
+    </p>
+  </div>
+
+  <h3 class="group-title">Particulares</h3>
+  <div class="tiles">
+    <div class="tile tile--mint">
+      <span class="tile__label">Clases dadas</span>
+      <b class="tile__num">{{ stats.private_classes.now }}</b>{{ trend(stats.private_classes) }}
+    </div>
+    <div class="tile">
+      <span class="tile__label">Asistencias</span>
+      <b class="tile__num">{{ stats.private_attendances.now }}</b>{{ trend(stats.private_attendances) }}
+      <span class="tile__hint">{{ stats.avg_attendance }} por clase</span>
+    </div>
+    <div class="tile">
+      <span class="tile__label">Alumnos activos</span>
+      <b class="tile__num">{{ stats.private_students.now }}</b>{{ trend(stats.private_students) }}
+      <span class="tile__hint">vinieron este mes</span>
+    </div>
+    <div class="tile tile--coral">
+      <span class="tile__label">Ingresos</span>
+      <b class="tile__num">{{ eur(stats.private_income.now, decimals=false) }}</b>{{ trend(stats.private_income, money=true) }}
+    </div>
+  </div>
+
+  <h3 class="group-title">Flow <span class="muted">· corte de {{ stats.flow_period_name }}</span></h3>
+  <div class="tiles tiles--3">
+    <div class="tile tile--mint">
+      <span class="tile__label">Clases dadas</span>
+      <b class="tile__num">{{ stats.flow_classes.now }}</b>{{ trend(stats.flow_classes) }}
+    </div>
+    <div class="tile tile--coral">
+      <span class="tile__label">Ingresos</span>
+      <b class="tile__num">{{ eur(stats.flow_income.now, decimals=false) }}</b>{{ trend(stats.flow_income, money=true) }}
+    </div>
+    <a class="tile{% if stats.flow_pending_cents %} tile--sun{% endif %}" href="/flow#corte">
+      <span class="tile__label">Por cobrar</span>
+      <b class="tile__num">{{ eur(stats.flow_pending_cents, decimals=false) }}</b>
+      <span class="tile__hint">{{ "de cortes cerrados" if stats.flow_pending_cents else "Al día · cero karma" }}</span>
+    </a>
+  </div>
+
+  <h3 class="group-title">Aniversarios <span class="muted">· próximos 30 días</span></h3>
+  {% if stats.anniversaries %}
+  <ul class="list" role="list">
+    {% for a in stats.anniversaries %}
+    <li><a class="list-row" href="/alumnos/{{ a.student.id }}">
+      <span class="avatar" aria-hidden="true">{{ initials(a.student.full_name) }}</span>
+      <span class="list-row__main"><b>{{ a.student.full_name }}</b>
+        <span>{{ "Hoy" if a.on == today else human_date(a.on) | capitalize }} · {{ a.years }} {{ "año" if a.years == 1 else "años" }} con Katiu Yoga</span></span>
+      {{ icon("star") }}
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="card muted">Nadie cumple años de esterilla este mes. Toca practicar desapego (vairagya).</p>
+  {% endif %}
+</section>
+
+{% if not has_schedule %}
 <div class="empty">
   <h2>Aún no hay horario</h2>
   <p>Configura tus clases fijas y aparecerán aquí solas cada semana.</p>

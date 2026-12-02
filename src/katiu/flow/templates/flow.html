@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Flow · Katiu Yoga{% endblock %}
+{% macro short_date(d) -%}{{ ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"][d.weekday()] }} {{ d.day }} {{ month_short(d) }}{%- endmacro %}
+{% block content %}
+{% set to_mark = s.unmarked_until(today) %}
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Recinto Flow · contrato</p>
+    <h1>Flow</h1>
+  </div>
+  <span class="logo" role="img" aria-label="Katiu Yoga"></span>
+</header>
+{% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="notice notice--error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="hero" aria-labelledby="corte-titulo">
+  <div class="hero__top">
+    <p class="hero__eyebrow" id="corte-titulo">Corte de {{ s.name }} · {{ short_date(s.start) }} – {{ short_date(s.end) }}</p>
+    <nav class="hero__nav" aria-label="Cambiar de periodo">
+      <a href="/flow?periodo={{ prev_key }}" aria-label="Periodo anterior">{{ icon("back") }}</a>
+      {% if next_key %}<a href="/flow?periodo={{ next_key }}" aria-label="Periodo siguiente">{{ icon("chevron") }}</a>{% endif %}
+    </nav>
+  </div>
+  <p class="hero__num">{{ eur(s.owed_cents, decimals=false) }}</p>
+  <p class="hero__sub">
+    {{ s.given }} {{ "clase dada" if s.given == 1 else "clases dadas" }}
+    {%- if to_mark %} · {{ to_mark }} por marcar{% endif %}
+  </p>
+  <div class="row mt-4">
+    {% if s.is_paid %}<span class="chip chip--mint">{{ icon("check") }} Pagado</span>
+    {% elif s.owed_cents and s.paid_cents %}<span class="chip chip--coral">Faltan {{ eur(s.balance_cents, decimals=false) }}</span>
+    {% elif is_current %}<span class="chip">En curso · se cobra el 25</span>
+    {% elif s.owed_cents %}<span class="chip chip--coral">Pendiente de cobro</span>
+    {% endif %}
+  </div>
+</section>
+
+<div class="tiles tiles--3 mt-4">
+  <div class="tile tile--mint"><span class="tile__label">Di</span><b class="tile__num">{{ s.given }}</b></div>
+  <div class="tile"><span class="tile__label">No di</span><b class="tile__num">{{ s.skipped }}</b></div>
+  <div class="tile{% if to_mark %} tile--sun{% endif %}"><span class="tile__label">Por marcar</span><b class="tile__num">{{ to_mark }}</b></div>
+</div>
+
+<section class="section">
+  <h2>Clases del periodo</h2>
+  <p class="muted">Marca las que diste. ¿Festivo o no hubo clase? «No di» y no cuenta.</p>
+  {% if s.classes %}
+  <ul class="flow-list mt-4" role="list">
+    {% for c in s.classes %}
+    <li class="flow-item flow-item--{{ c.status.value }}{% if c.date == today %} flow-item--today{% elif c.date > today %} flow-item--future{% endif %}" id="c-{{ c.id }}">
+      <div class="flow-item__main">
+        <span class="flow-item__date">{{ short_date(c.date) | capitalize }}{% if c.date == today %} <span class="pill pill--tariff pill--ok">Hoy</span>{% endif %}</span>
+        <span class="flow-item__meta">{{ c.start_time.strftime("%H:%M") }} · {{ c.duration_min }} min · {{ eur(c.price_cents, decimals=false) }}</span>
+      </div>
+      <div class="segmented" role="group" aria-label="¿Diste la clase del {{ short_date(c.date) }}?">
+        {% for value, label in [(Status.GIVEN, "Di"), (Status.SKIPPED, "No di")] %}
+        <form method="post" action="/flow/clases/{{ c.id }}/estado">
+          <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+          <input type="hidden" name="estado" value="{{ (Status.PENDING if c.status == value else value).value }}">
+          <button type="submit" aria-pressed="{{ 'true' if c.status == value else 'false' }}">{% if value == Status.GIVEN %}{{ icon("check") }}{% endif %}{{ label }}</button>
+        </form>
+        {% endfor %}
+      </div>
+      <details class="flow-item__edit">
+        <summary>{{ icon("edit") }} Cambiar hora o precio</summary>
+        <form class="price-form" method="post" action="/flow/clases/{{ c.id }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+          <div class="form-row">
+            <div class="field"><label for="t-{{ c.id }}">Hora</label>
+              <input class="input" id="t-{{ c.id }}" name="start_time" type="time" required value="{{ c.start_time.strftime('%H:%M') }}"></div>
+            <div class="field"><label for="p-{{ c.id }}">Precio (€)</label>
+              <input class="input" id="p-{{ c.id }}" name="price" inputmode="decimal" required value="{{ amount_input(c.price_cents) }}"></div>
+          </div>
+          <button class="btn" type="submit">{{ icon("check") }} Guardar</button>
+        </form>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="card mt-4">Este periodo no tiene clases de Flow.</p>
+  {% endif %}
+</section>
+
+<section class="section" id="corte">
+  <h2>Corte y pago</h2>
+  <div class="card">
+    <dl class="kv">
+      <dt>{{ s.given }} × clases dadas</dt><dd>{{ eur(s.owed_cents) }}</dd>
+      <dt>Flow ya pagó</dt><dd>{{ eur(s.paid_cents) }}</dd>
+      <dt><b>Falta por cobrar</b></dt><dd><b class="{{ 'balance--debt' if s.balance_cents > 0 else 'balance--ok' }}">{{ eur([s.balance_cents, 0] | max) }}</b></dd>
+    </dl>
+    {% if s.payments %}
+    <ul class="flow-payments mt-4" role="list">
+      {% for p in s.payments %}
+      <li class="spread">
+        <span>{{ icon("check") }} {{ human_date(p.paid_on, weekday=false) }} · <b>{{ eur(p.amount_cents, decimals=false) }}</b></span>
+        <form method="post" action="/flow/pagos/{{ p.id }}/borrar" data-confirm="¿Borrar este pago de Flow?">
+          <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+          <button class="link-btn" type="submit">Borrar</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+
+  <details class="disclosure mt-4"{% if s.balance_cents > 0 and not is_current %} open{% endif %}>
+    <summary>{{ icon("wallet") }} Flow me pagó</summary>
+    <form class="disclosure__body" method="post" action="/flow/pagos">
+      <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+      <input type="hidden" name="periodo" value="{{ period_key }}">
+      <div class="form-row">
+        <div class="field"><label for="paid_on">Fecha</label>
+          <input class="input" id="paid_on" name="paid_on" type="date" required value="{{ today.isoformat() }}"></div>
+        <div class="field"><label for="amount">Cantidad (€)</label>
+          <input class="input" id="amount" name="amount" inputmode="decimal" required value="{{ amount_input([s.balance_cents, 0] | max) if s.balance_cents > 0 else '' }}"></div>
+      </div>
+      <p class="muted">Se apunta al corte de {{ s.name }}.</p>
+      <button class="btn btn--coral" type="submit">Apuntar pago {{ icon("chevron") }}</button>
+    </form>
+  </details>
+</section>
+
+{% if history %}
+<section class="section">
+  <h2>Otros cortes</h2>
+  <ul class="list" role="list">
+    {% for h in history %}
+    <li><a class="list-row" href="/flow?periodo={{ '%04d-%02d' | format(h.period.year, h.period.month) }}">
+      {{ icon("calendar") }}
+      <span class="list-row__main"><b>{{ h.name | capitalize }} {{ h.period.year }}</b>
+        <span>{{ h.given }} clases · {{ eur(h.owed_cents, decimals=false) }}</span></span>
+      {% if h.is_paid %}<span class="pill pill--ok">Pagado</span>{% elif h.balance_cents > 0 %}<span class="pill pill--warn">Debe {{ eur(h.balance_cents, decimals=false) }}</span>{% endif %}
+      {{ icon("chevron") }}
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

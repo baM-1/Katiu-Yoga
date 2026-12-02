@@ -6,6 +6,20 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido (Flow y panel de Hoy)
+- **Pestaña Flow** (nueva, abajo): las clases de martes, miércoles y jueves a las 9:00 (45 min,
+  20 €) salen solas. Kat marca «Di» o «No di»; hora y precio se cambian por clase. Corte del 25
+  al 24 con su total, «Flow me pagó» (fecha y cantidad) y la lista de cortes pagados o
+  pendientes. ADR-0010.
+- **Hoy es un panel:** la clase más próxima (particular o Flow) resaltada con **Confirmo**,
+  próximas particulares y de Flow por separado, y "Tu mes en números": ingresos totales
+  (particulares + Flow) y, por separado, clases dadas, asistencias, media por clase, alumnos
+  activos, ingresos y lo que Flow debe, todo con ↑↓ frente al mismo tramo del mes anterior.
+  Aniversarios de los próximos 30 días.
+- **Refresco visual** según las referencias de Lalo: bloque oscuro con curvas de nivel, números
+  grandes en coral, botón píldora coral, baldosas menta/coral/sol y barra inferior flotante.
+- Migración `9e3f4a5b6c7d`: tablas `flow_classes` y `flow_payments`, y `class_sessions.confirmed`.
+
 ### Añadido (cambios de horario)
 - **Cancelar una clase concreta** desde Pasar lista ("Cancelar o mover esta clase"). Se marca
   como cancelada (no se borra), sale tachada en Hoy y se puede reactivar. ADR-0009.

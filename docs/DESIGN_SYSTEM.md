@@ -79,3 +79,15 @@ Frases cortas, tuteo y sin emojis en los mensajes de la app.
 ## Logo
 `static/img/logo-katiu-yoga.svg` (vectorial, entregado por Lalo). Se usa como máscara CSS: se
 pinta con `--logo`, así cambia de color solo en modo oscuro.
+
+## Refresco 2026-12 (panel de Hoy y Flow)
+Inspirado en las referencias que pasó Lalo, sin cambiar la paleta "Marea turquesa":
+- **Hero:** bloque `--hero-bg` (océano profundo) con curvas de nivel (`img/contornos.svg`),
+  etiqueta en mayúsculas espaciadas y número grande en coral (7,4:1).
+- **CTA píldora coral** (`.cta`) con su círculo oscuro de icono a la derecha. Texto en océano
+  profundo sobre coral (7,4:1).
+- **Baldosas** (`.tile`): menta, coral claro y sol para dar ritmo; etiqueta pequeña en
+  mayúsculas y número en serif. **Tendencia** (`.trend`): ↑ verde, ↓ granada, = neutro.
+- **Barra inferior flotante:** píldora oscura separada del borde, pestaña activa en coral con
+  un trazo debajo. Cinco pestañas.
+- **Segmentado «Di / No di»** (`.segmented`) en la pestaña Flow.
