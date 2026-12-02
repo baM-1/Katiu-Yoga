@@ -173,3 +173,8 @@ def test_aniversarios_proximos(session: Session) -> None:
     session.commit()
     found = dashboard.anniversaries(session, TODAY)
     assert [(a.student.full_name, a.years) for a in found] == [("Ana Aniversario", 1)]
+
+
+def test_css_y_js_llevan_version_para_no_usar_cache_vieja(logged: TestClient) -> None:
+    html = logged.get("/").text
+    assert "css/components.css?v=" in html and "js/app.js?v=" in html

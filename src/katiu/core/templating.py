@@ -4,6 +4,7 @@ Cada módulo tiene su carpeta `templates/`; aquí las juntamos todas en un solo 
 poder extender `base.html` desde cualquier sitio.
 """
 
+import hashlib
 from datetime import date
 from pathlib import Path
 
@@ -53,6 +54,16 @@ def month_year(d: date) -> str:
     return f"{MONTHS[d.month - 1]} {d.year}"
 
 
+def _asset_version() -> str:
+    """Huella de CSS y JS. Va en sus URL (?v=...) para que un despliegue nuevo nunca pinte
+    HTML nuevo con CSS viejo guardado en el móvil (caché del navegador o del service worker)."""
+    digest = hashlib.sha256()
+    for f in sorted((PKG / "static").rglob("*")):
+        if f.suffix in {".css", ".js", ".svg"} and f.is_file():
+            digest.update(f.read_bytes())
+    return digest.hexdigest()[:10]
+
+
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.loader = ChoiceLoader(
     [FileSystemLoader(TEMPLATES_DIR)]
@@ -68,3 +79,4 @@ templates.env.globals["csrf"] = csrf_token
 templates.env.globals["initials"] = initials
 templates.env.globals["whatsapp_url"] = whatsapp_url
 templates.env.globals["tz"] = clock.tz()
+templates.env.globals["asset_v"] = _asset_version()
