@@ -4,10 +4,11 @@ from datetime import date, datetime, time
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
-from katiu.attendance.service import toggle_attendance
-from katiu.classes.models import ClassSession
+from katiu.attendance.models import Attendance
+from katiu.attendance.service import toggle_attendance, toggle_paid
+from katiu.classes.models import ClassSession, Plan
 from katiu.core import clock
 from katiu.dashboard import service as dashboard
 from katiu.flow import service as flow
@@ -49,9 +50,14 @@ def test_limites_del_periodo() -> None:
 def test_genera_martes_miercoles_y_jueves_sin_duplicar(session: Session) -> None:
     created = flow.generate(session, TODAY, ahead=0)
     days = [c.date for c in session.exec(select(FlowClass).order_by(FlowClass.date)).all()]
-    # Del 25 nov (miércoles) al 2 dic: mié 25, jue 26, mar 1, mié 2.
-    assert days == [date(2026, 11, 25), date(2026, 11, 26), date(2026, 12, 1), date(2026, 12, 2)]
-    assert created == 4
+    # Siempre el corte entero: del mié 25 nov al jue 24 dic, mar/mié/jue = 14 clases.
+    assert days[:4] == [
+        date(2026, 11, 25),
+        date(2026, 11, 26),
+        date(2026, 12, 1),
+        date(2026, 12, 2),
+    ]
+    assert days[-1] == date(2026, 12, 24) and created == len(days) == 14
     assert flow.generate(session, TODAY, ahead=0) == 0  # idempotente
     first = session.exec(select(FlowClass)).first()
     assert first and first.price_cents == 2000 and first.start_time == time(9, 0)
@@ -68,7 +74,7 @@ def test_corte_cuenta_solo_las_dadas_y_resta_los_pagos(session: Session) -> None
 
     dec = date(2026, 12, 1)
     s = flow.summary(session, dec)
-    assert (s.given, s.skipped, s.pending, s.owed_cents) == (2, 1, 1, 4500)
+    assert (s.given, s.skipped, s.pending, s.owed_cents) == (2, 1, 11, 4500)
     assert s.unmarked_until(TODAY) == 1 and not s.is_paid
 
     flow.record_payment(session, dec, date(2026, 12, 26), 4500)
@@ -89,7 +95,7 @@ def test_pantalla_flow_marcar_y_apuntar_pago(logged: TestClient, fixed_today: da
 
     res = logged.post(
         "/flow/pagos",
-        data={"periodo": "2026-12", "paid_on": "2026-12-26", "amount": "20"},
+        data={"periodo": "2026-12", "paid_on": "2026-12-26", "amount": "60"},
         follow_redirects=False,
     )
     assert res.status_code == 303
@@ -173,3 +179,101 @@ def test_aniversarios_proximos(session: Session) -> None:
     session.commit()
     found = dashboard.anniversaries(session, TODAY)
     assert [(a.student.full_name, a.years) for a in found] == [("Ana Aniversario", 1)]
+
+
+def test_css_y_js_llevan_version_para_no_usar_cache_vieja(logged: TestClient) -> None:
+    html = logged.get("/").text
+    assert "css/components.css?v=" in html and "js/app.js?v=" in html
+
+
+def test_las_clases_que_ya_terminaron_cuentan_solas_como_dadas(session: Session) -> None:
+    flow.generate(session, TODAY, ahead=0)
+    # Mié 2 dic a las 9:30: la de hoy (9:00-9:45) aún no ha terminado.
+    assert flow.settle(session, datetime(2026, 12, 2, 9, 30)) == 3
+    assert flow.settle(session, datetime(2026, 12, 2, 9, 45)) == 1
+    s = flow.summary(session, date(2026, 12, 1))
+    assert (s.given, s.owed_cents) == (4, 8000)  # del 25 nov al 2 dic: 4 clases = 80 €
+    # Una marcada «No di» no se vuelve a dar por dada.
+    first = s.classes[0]
+    flow.set_status(session, first.id or 0, FlowStatus.SKIPPED)
+    flow.settle(session, datetime(2026, 12, 3, 12, 0))
+    session.refresh(first)
+    assert first.status == FlowStatus.SKIPPED
+
+
+def test_nueva_clase_esporadica_de_flow_con_su_precio(
+    logged: TestClient, session: Session, fixed_today: date
+) -> None:
+    res = logged.post(
+        "/clases/nueva",
+        data={"kind": "flow", "day": "2026-12-02", "start_time": "18:00", "price": "25"},
+        follow_redirects=False,
+    )
+    assert res.status_code == 303 and res.headers["location"].startswith("/flow?periodo=2026-12")
+    extra = session.exec(select(FlowClass).where(col(FlowClass.extra))).one()
+    assert (extra.price_cents, extra.duration_min) == (2500, 45)
+    # La esporádica no impide que salga la del contrato de ese día.
+    logged.get("/flow")
+    assert len(session.exec(select(FlowClass).where(FlowClass.date == fixed_today)).all()) == 2
+    dup = logged.post(
+        "/clases/nueva", data={"kind": "flow", "day": "2026-12-02", "start_time": "18:00"}
+    )
+    assert dup.status_code == 422 and "Ya hay una clase de Flow" in dup.text
+
+
+def test_nueva_clase_particular_con_precio_manda_sobre_la_tarifa(
+    logged: TestClient,
+    session: Session,
+    group_plan: Plan,
+    students: list[Student],
+    fixed_today: date,
+) -> None:
+    res = logged.post(
+        "/clases/nueva",
+        data={
+            "kind": "particular",
+            "day": "2026-12-05",
+            "start_time": "11:00",
+            "price": "15",
+            "duration_min": "90",
+            "plan_id": str(group_plan.id),
+        },
+        follow_redirects=False,
+    )
+    assert res.status_code == 303
+    cls = session.exec(select(ClassSession).where(ClassSession.date == date(2026, 12, 5))).one()
+    assert cls.price_fixed and cls.price_cents == 1500 and cls.duration_min == 90
+    students[0].default_plan_id = group_plan.id  # su tarifa normal (30 €) no manda aquí
+    session.add(students[0])
+    session.commit()
+    toggle_attendance(session, cls.id or 0, students[0].id or 0)
+    att = session.exec(select(Attendance).where(Attendance.class_session_id == cls.id)).one()
+    assert att.price_cents == 1500
+
+    bad = logged.post(
+        "/clases/nueva",
+        data={"kind": "particular", "day": "2026-12-05", "start_time": "12:00", "price": "x"},
+    )
+    assert bad.status_code == 422 and "Revisa el precio" in bad.text
+
+
+def test_dinero_por_fuente_cobre_me_deben_si_cobro_todo(
+    session: Session, friday_class: ClassSession, students: list[Student]
+) -> None:
+    # Alumnos: dos vinieron el 13 nov, una pagó el 1 dic y la otra debe 30 €.
+    for st in students[:2]:
+        toggle_attendance(session, friday_class.id or 0, st.id or 0)
+    toggle_paid(session, friday_class.id or 0, students[0].id or 0, date(2026, 12, 1))
+    # Flow: noviembre pagado menos 40 € (pagado el 1 dic); diciembre: 4 clases dadas = 80 €.
+    flow.generate(session, date(2026, 11, 20), ahead=0)
+    flow.generate(session, TODAY)
+    flow.settle(session, datetime(2026, 12, 2, 12, 0))
+    nov = flow.summary(session, date(2026, 11, 1))
+    flow.record_payment(session, date(2026, 11, 1), date(2026, 12, 1), nov.owed_cents - 4000)
+
+    m = dashboard.money(session, TODAY)
+    assert (m.private.collected.now, m.private.owed, m.private.total) == (3000, 3000, 6000)
+    assert m.private.collected_share == 50
+    assert m.flow.collected.now == nov.owed_cents - 4000
+    assert m.flow.owed == 4000 + 8000  # lo que falta de noviembre + lo dado en diciembre
+    assert m.flow.total == m.flow.collected.now + 12000

@@ -43,7 +43,7 @@
 
 <section class="section">
   <h2>Clases del periodo</h2>
-  <p class="muted">Marca las que diste. ¿Festivo o no hubo clase? «No di» y no cuenta.</p>
+  <p class="muted">Al terminar, cada clase cuenta sola como dada. ¿Festivo o no hubo clase? Toca «No di» y no cuenta.</p>
   {% if s.classes %}
   <ul class="flow-list mt-4" role="list">
     {% for c in s.classes %}
@@ -56,7 +56,7 @@
         {% for value, label in [(Status.GIVEN, "Di"), (Status.SKIPPED, "No di")] %}
         <form method="post" action="/flow/clases/{{ c.id }}/estado">
           <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
-          <input type="hidden" name="estado" value="{{ (Status.PENDING if c.status == value else value).value }}">
+          <input type="hidden" name="estado" value="{{ value.value }}">
           <button type="submit" aria-pressed="{{ 'true' if c.status == value else 'false' }}">{% if value == Status.GIVEN %}{{ icon("check") }}{% endif %}{{ label }}</button>
         </form>
         {% endfor %}

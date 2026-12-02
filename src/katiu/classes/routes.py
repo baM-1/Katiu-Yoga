@@ -1,10 +1,16 @@
 """Pantalla Hoy: lo próximo (con «Confirmo»), las clases de hoy y los números del mes."""
 
-from fastapi import APIRouter, Depends, Request
+from datetime import date, time
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from katiu.audit import service as audit
+from katiu.audit.models import AuditAction, AuditTarget
 from katiu.classes import service
 from katiu.core import clock
+from katiu.core.money import to_cents
 from katiu.core.security import verify_csrf
 from katiu.core.templating import templates
 from katiu.core.text import first_name
@@ -24,9 +30,24 @@ def _greeting(hour: int) -> str:
 
 @router.get("/", response_class=HTMLResponse)
 def today(request: Request, db: DbSession, user: CurrentUser, error: str = "") -> Response:
+    return _today_page(
+        request, db, user, error="No se pudo confirmar esa clase." if error else None
+    )
+
+
+def _today_page(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    *,
+    error: str | None = None,
+    form: dict[str, str] | None = None,
+    status: int = 200,
+) -> Response:
     now = clock.now()
     todays, upcoming = service.today_cards(db, now.date())
     flow.generate(db, now.date())
+    flow.settle(db, now)
     private = dashboard.upcoming_private(db, now)
     flows = dashboard.upcoming_flow(db, now)
     hero = dashboard.next_class(private, flows)
@@ -45,8 +66,11 @@ def today(request: Request, db: DbSession, user: CurrentUser, error: str = "") -
             "private": [c for c in private if (c.kind, c.id) != hero_key],
             "flows": [c for c in flows if (c.kind, c.id) != hero_key],
             "stats": dashboard.month_stats(db, now.date()),
-            "error": error == "1",
+            "error": error,
+            "plans": service.bookable_plans(db),
+            "form": form or {},
         },
+        status_code=status,
     )
 
 
@@ -57,3 +81,45 @@ def confirm(db: DbSession, user: CurrentUser, class_id: int) -> Response:
     except service.ClassError:
         return RedirectResponse("/?error=1", status_code=303)
     return RedirectResponse("/", status_code=303)
+
+
+@write.post("/clases/nueva")
+def new_class(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    kind: Annotated[Literal["particular", "flow"], Form()],
+    day: Annotated[date, Form()],
+    start_time: Annotated[time, Form()],
+    duration_min: Annotated[str, Form()] = "",
+    price: Annotated[str, Form()] = "",
+    plan_id: Annotated[int | None, Form()] = None,
+) -> Response:
+    """«+ Nueva clase» en Hoy: una clase esporádica, particular o de Flow, con su precio."""
+    form = {"kind": kind, "day": day.isoformat(), "start_time": f"{start_time:%H:%M}"}
+    form |= {"price": price, "duration_min": duration_min}
+    try:
+        cents = to_cents(price) if price.strip() else None
+        minutes = int(duration_min) if duration_min.strip() else None
+    except ValueError:
+        return _today_page(
+            request, db, user, error="Revisa el precio y los minutos.", form=form, status=422
+        )
+    try:
+        if kind == "flow":
+            fc = flow.create_extra(
+                db,
+                day,
+                start_time,
+                minutes or flow.DURATION_MIN,
+                flow.PRICE_CENTS if cents is None else cents,
+            )
+            periodo = f"{flow.period_of(fc.date):%Y-%m}"
+            return RedirectResponse(f"/flow?periodo={periodo}#c-{fc.id}", status_code=303)
+        if plan_id is None:
+            raise service.ClassError("Elige el tipo de clase.")
+        cls = service.create_extra_class(db, day, start_time, plan_id, minutes or 60, cents)
+    except (service.ClassError, flow.FlowError) as exc:
+        return _today_page(request, db, user, error=str(exc), form=form, status=422)
+    audit.record(db, user.id, AuditAction.EXTRA_CLASS, AuditTarget.CLASS, cls.id)
+    return RedirectResponse(f"/clases/{cls.id}", status_code=303)

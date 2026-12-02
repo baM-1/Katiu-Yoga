@@ -42,6 +42,7 @@ def _page(
 ) -> Response:
     today = clock.today()
     service.generate(db, today)
+    service.settle(db, clock.now())
     current = service.period_of(today)
     return templates.TemplateResponse(
         request,

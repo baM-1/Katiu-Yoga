@@ -17,11 +17,16 @@ panel: lo próximo (con un botón «Confirmo») y los números del mes comparado
 - **Las clases salen solas** (martes, miércoles y jueves) desde el inicio del periodo actual
   hasta dos semanas por delante, igual que el horario. Kat marca «Di» o «No di». Un festivo es
   simplemente «No di». Hora y precio se pueden cambiar clase a clase.
+- **Una clase de Flow que ya terminó cuenta sola como dada** (Lalo, 2026-12-02: Kat da
+  siempre mar/mié/jue). Kat solo marca las excepciones con «No di»; esas no se tocan.
+- **«+ Nueva clase» en Hoy:** clase esporádica particular o de Flow, con fecha, hora, minutos y
+  precio. En Flow queda como `extra` (no frena la generación de la de las 9:00). En una
+  particular, si Kat pone precio, se guarda con `price_fixed` y manda sobre la tarifa de cada
+  alumno (ADR-0008); sin precio, todo sigue igual que antes.
 - **Periodo = mes en que termina:** del 25 nov al 24 dic es "diciembre". El 24 es el último día
   que cuenta; el 25 empieza el siguiente.
 - **Lo que Flow debe no se guarda:** se calcula (clases dadas × precio − pagos), como el saldo
-  de los alumnos. "Por cobrar" en Hoy solo suma **cortes cerrados**: el periodo en curso aún
-  no se le puede reclamar a Flow.
+  de los alumnos.
 - **«Confirmo»** en la clase más próxima: en una particular marca `class_sessions.confirmed`
   (solo informativo, no toca cobros). En una de Flow equivale a «Di» (cuenta para el corte; si
   al final no se da, Kat la cambia a «No di» en la pestaña Flow).
@@ -29,8 +34,11 @@ panel: lo próximo (con un botón «Confirmo») y los números del mes comparado
   del anterior (1–2 dic contra 1–2 nov), no con el mes entero. Particulares por mes natural;
   Flow por su corte, para que el número de Hoy y el de la pestaña Flow sean siempre el mismo.
   Ingresos totales = particulares + Flow.
-- **Ingresos = lo generado por clases dadas** (asistencias × precio, y clases de Flow dadas),
-  no lo cobrado. Lo pendiente de cobro se ve en Dinero y en Flow.
+- **El dinero por fuente, particulares y Flow por separado** (Lalo, 2026-12-02), cada una
+  con tres cifras: **Cobré** (lo que entró este mes por fecha de pago, con ↑↓), **Me deben**
+  (clases ya dadas que aún no me pagan, de cualquier mes; en alumnos es el total de Dinero, en
+  Flow incluye el corte en curso) y **Si cobro todo** (cobré + me deben). Una barra muestra qué
+  parte del total ya está cobrada.
 - **Cinco pestañas abajo** (Hoy, Flow, Alumnos, Dinero, Más): caben en 360 px de ancho con
   objetivos táctiles de más de 64 px.
 

@@ -11,7 +11,7 @@ from datetime import date, time, timedelta
 from sqlmodel import Session, col, func, select
 
 from katiu.attendance.models import Attendance
-from katiu.classes.models import ClassSession, Plan, ScheduleSlot
+from katiu.classes.models import ClassSession, Plan, PlanKind, ScheduleSlot
 from katiu.classes.repository import ClassSessionRepository, PlanRepository, ScheduleSlotRepository
 
 GENERATION_DAYS = 14  # siempre hay dos semanas de clases generadas por delante
@@ -106,18 +106,38 @@ def today_cards(session: Session, today: date) -> tuple[list[SessionCard], list[
 
 
 def create_extra_class(
-    session: Session, day: date, start: time, plan_id: int, duration_min: int = 60
+    session: Session,
+    day: date,
+    start: time,
+    plan_id: int,
+    duration_min: int = 60,
+    price_cents: int | None = None,
 ) -> ClassSession:
+    """Clase suelta fuera del horario. Con `price_cents`, ese precio manda para todos."""
     plan = PlanRepository(session).get(plan_id)
     if plan is None:
         raise ClassError("Ese tipo de clase no existe.")
+    if price_cents is not None and price_cents <= 0:
+        raise ClassError("El precio tiene que ser mayor que 0.")
+    if duration_min < 15:
+        raise ClassError("La clase tiene que durar al menos 15 minutos.")
+    clash = session.exec(
+        select(ClassSession).where(
+            ClassSession.date == day,
+            ClassSession.start_time == start,
+            col(ClassSession.cancelled).is_(False),
+        )
+    ).first()
+    if clash:
+        raise ClassError(f"Ya hay una clase ese día a las {start:%H:%M}.")
     cls = ClassSessionRepository(session).add(
         ClassSession(
             date=day,
             start_time=start,
             duration_min=duration_min,
             plan_id=plan_id,
-            price_cents=plan.price_cents,
+            price_cents=plan.price_cents if price_cents is None else price_cents,
+            price_fixed=price_cents is not None,
             notes="Clase extra",
         )
     )
@@ -326,3 +346,15 @@ def confirm_class(session: Session, class_id: int) -> ClassSession:
     session.add(cls)
     session.commit()
     return cls
+
+
+def bookable_plans(session: Session) -> list[Plan]:
+    """Tipos de clase que se pueden poner en el horario o en una clase extra: solo clases
+    sueltas activas (un bono no es un tipo de clase)."""
+    return list(
+        session.exec(
+            select(Plan)
+            .where(col(Plan.active), Plan.kind == PlanKind.DROP_IN)
+            .order_by(col(Plan.id))
+        ).all()
+    )

@@ -71,4 +71,6 @@ class ClassSession(SQLModel, table=True):
     cancelled: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
     # Kat tocó «Confirmo» en Hoy: la clase va seguro. Solo informativo, no cambia cobros.
     confirmed: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
+    # Precio puesto a mano al crear una clase esporádica: manda sobre la tarifa de cada alumno.
+    price_fixed: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
     legacy_id: str | None = Field(default=None, index=True, unique=True, max_length=20)

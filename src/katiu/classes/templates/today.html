@@ -18,7 +18,7 @@
   </div>
   <span class="logo" role="img" aria-label="Katiu Yoga"></span>
 </header>
-{% if error %}<p class="notice notice--error" role="alert">No se pudo confirmar esa clase. Recarga y vuelve a probar.</p>{% endif %}
+{% if error %}<p class="notice notice--error" role="alert">{{ error }}</p>{% endif %}
 
 {% if hero %}
 <section class="hero hero--next" aria-labelledby="proxima">
@@ -99,27 +99,38 @@
     <p class="eyebrow">{{ stats.month_name }} · vs. {{ stats.compare_label }}</p>
   </div>
 
-  <div class="total-card">
+  {% set m = stats.money %}
+  {% for name, pocket, link, mod in [("Particulares", m.private, "/dinero", ""), ("Flow", m.flow, "/flow#corte", " pocket--flow")] %}
+  <a class="pocket{{ mod }}" href="{{ link }}">
     <div class="spread">
-      <p class="tile__label">Ingresos totales</p>
-      {{ trend(stats.total_income, money=true) }}
+      <p class="pocket__name">{{ name }}</p>
+      <p class="pocket__total"><span>Si cobro todo</span> <b>{{ eur(pocket.total, decimals=false) }}</b></p>
     </div>
-    <p class="total-card__num">{{ eur(stats.total_income.now, decimals=false) }}</p>
     <svg class="split" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <rect class="split__track" x="0" y="0" width="100" height="8" rx="4"/>
-      {% if stats.total_income.now %}
-      <rect class="split__private" x="0" y="0" width="{{ 100 - stats.flow_share }}" height="8"/>
-      <rect class="split__flow" x="{{ 100 - stats.flow_share }}" y="0" width="{{ stats.flow_share }}" height="8"/>
+      {% if pocket.total %}
+      <rect class="split__paid" x="0" y="0" width="{{ pocket.collected_share }}" height="8"/>
+      <rect class="split__owed" x="{{ pocket.collected_share }}" y="0" width="{{ 100 - pocket.collected_share }}" height="8"/>
       {% endif %}
     </svg>
-    <p class="split__legend">
-      <span><i class="dot dot--private"></i>Particulares {{ eur(stats.private_income.now, decimals=false) }}</span>
-      <span><i class="dot dot--flow"></i>Flow {{ eur(stats.flow_income.now, decimals=false) }}</span>
-    </p>
-  </div>
+    <div class="pocket__cols">
+      <div>
+        <span class="tile__label"><i class="dot dot--paid"></i>Cobré</span>
+        <b class="pocket__num">{{ eur(pocket.collected.now, decimals=false) }}</b>
+        {{ trend(pocket.collected, money=true) }}
+      </div>
+      <div>
+        <span class="tile__label"><i class="dot dot--owed"></i>Me deben</span>
+        <b class="pocket__num">{{ eur(pocket.owed, decimals=false) }}</b>
+        <span class="tile__hint">{{ "aún no me pagan" if pocket.owed else "al día · cero karma" }}</span>
+      </div>
+    </div>
+  </a>
+  {% endfor %}
+  <p class="muted pocket__note">Cobré: lo que entró en {{ stats.month_name }}. Me deben: clases dadas sin pagar. Si cobro todo: las dos juntas.</p>
 
   <h3 class="group-title">Particulares</h3>
-  <div class="tiles">
+  <div class="tiles tiles--3">
     <div class="tile tile--mint">
       <span class="tile__label">Clases dadas</span>
       <b class="tile__num">{{ stats.private_classes.now }}</b>{{ trend(stats.private_classes) }}
@@ -130,30 +141,21 @@
       <span class="tile__hint">{{ stats.avg_attendance }} por clase</span>
     </div>
     <div class="tile">
-      <span class="tile__label">Alumnos activos</span>
+      <span class="tile__label">Alumnos</span>
       <b class="tile__num">{{ stats.private_students.now }}</b>{{ trend(stats.private_students) }}
-      <span class="tile__hint">vinieron este mes</span>
-    </div>
-    <div class="tile tile--coral">
-      <span class="tile__label">Ingresos</span>
-      <b class="tile__num">{{ eur(stats.private_income.now, decimals=false) }}</b>{{ trend(stats.private_income, money=true) }}
+      <span class="tile__hint">vinieron</span>
     </div>
   </div>
 
   <h3 class="group-title">Flow <span class="muted">· corte de {{ stats.flow_period_name }}</span></h3>
-  <div class="tiles tiles--3">
+  <div class="tiles">
     <div class="tile tile--mint">
       <span class="tile__label">Clases dadas</span>
       <b class="tile__num">{{ stats.flow_classes.now }}</b>{{ trend(stats.flow_classes) }}
     </div>
-    <div class="tile tile--coral">
-      <span class="tile__label">Ingresos</span>
+    <a class="tile" href="/flow">
+      <span class="tile__label">Valen</span>
       <b class="tile__num">{{ eur(stats.flow_income.now, decimals=false) }}</b>{{ trend(stats.flow_income, money=true) }}
-    </div>
-    <a class="tile{% if stats.flow_pending_cents %} tile--sun{% endif %}" href="/flow#corte">
-      <span class="tile__label">Por cobrar</span>
-      <b class="tile__num">{{ eur(stats.flow_pending_cents, decimals=false) }}</b>
-      <span class="tile__hint">{{ "de cortes cerrados" if stats.flow_pending_cents else "Al día · cero karma" }}</span>
     </a>
   </div>
 
@@ -182,5 +184,32 @@
 </div>
 {% endif %}
 
-<p class="center mt-6"><a href="/ajustes/horario#extra">+ Abrir una clase extra</a></p>
+{% set f = form %}
+<details class="disclosure mt-6" id="nueva"{% if f %} open{% endif %}>
+  <summary>{{ icon("plus") }} Nueva clase</summary>
+  <form class="disclosure__body" method="post" action="/clases/nueva">
+    <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+    <fieldset class="choice">
+      <legend>¿De quién es?</legend>
+      <label><input type="radio" name="kind" value="particular"{% if f.kind != "flow" %} checked{% endif %}> Particular</label>
+      <label><input type="radio" name="kind" value="flow"{% if f.kind == "flow" %} checked{% endif %}> Flow</label>
+    </fieldset>
+    <div class="form-row">
+      <div class="field"><label for="n-day">Fecha</label>
+        <input class="input" id="n-day" name="day" type="date" required value="{{ f.day or today.isoformat() }}"></div>
+      <div class="field"><label for="n-time">Hora</label>
+        <input class="input" id="n-time" name="start_time" type="time" required value="{{ f.start_time or '09:00' }}"></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label for="n-price">Precio (€)</label>
+        <input class="input" id="n-price" name="price" inputmode="decimal" placeholder="El de siempre" value="{{ f.price or '' }}"></div>
+      <div class="field"><label for="n-min">Minutos</label>
+        <input class="input" id="n-min" name="duration_min" type="number" min="15" step="5" placeholder="60 · Flow 45" value="{{ f.duration_min or '' }}"></div>
+    </div>
+    <div class="field"><label for="n-plan">Tipo de clase <small>(solo particulares)</small></label>
+      <select class="input" id="n-plan" name="plan_id">{% for p in plans %}<option value="{{ p.id }}">{{ p.name.split(" · ")[0] }} · {{ eur(p.price_cents, decimals=false) }}</option>{% endfor %}</select></div>
+    <p class="muted">Sin precio: Flow a 20 € y particulares con la tarifa de cada alumno. Si pones un precio, vale para todos en esa clase.</p>
+    <button class="btn btn--coral" type="submit">Crear clase {{ icon("chevron") }}</button>
+  </form>
+</details>
 {% endblock %}
