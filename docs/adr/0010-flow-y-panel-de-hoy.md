@@ -35,8 +35,11 @@ panel: lo próximo (con un botón «Confirmo») y los números del mes comparado
   del anterior (1–2 dic contra 1–2 nov), no con el mes entero. Particulares por mes natural;
   Flow por su corte, para que el número de Hoy y el de la pestaña Flow sean siempre el mismo.
   Ingresos totales = particulares + Flow.
-- **Ingresos = lo generado por clases dadas** (asistencias × precio, y clases de Flow dadas),
-  no lo cobrado. Lo pendiente de cobro se ve en Dinero y en Flow.
+- **El dinero en tres cajones** (Lalo, 2026-12-02), sin mezclarlos:
+  **Cobré** (lo que entró este mes por fecha de pago, alumnos + Flow, con ↑↓),
+  **Me deben** (clases dadas sin pagar: el total de Dinero + cortes de Flow cerrados sin pagar)
+  y **Espero cobrar** (me deben + el corte de Flow en curso entero: dadas y por dar, menos lo
+  ya pagado). Por eso las clases de Flow se generan siempre hasta el final del corte.
 - **Cinco pestañas abajo** (Hoy, Flow, Alumnos, Dinero, Más): caben en 360 px de ancho con
   objetivos táctiles de más de 64 px.
 

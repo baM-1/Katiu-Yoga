@@ -19,7 +19,9 @@ from sqlmodel import Session, col, func, select
 from katiu.attendance.models import Attendance, AttendanceStatus
 from katiu.classes.models import ClassSession, Plan
 from katiu.flow import service as flow
-from katiu.flow.models import FlowClass, FlowStatus
+from katiu.flow.models import FlowClass, FlowPayment, FlowStatus
+from katiu.payments.models import Payment
+from katiu.payments.service import money_overview
 from katiu.students.models import Student
 
 UPCOMING = 3
@@ -86,6 +88,7 @@ class Stats:
     total_income: Trend
     flow_pending_cents: int
     anniversaries: list[Anniversary]
+    money: "Money"
 
     @property
     def avg_attendance(self) -> str:
@@ -95,11 +98,44 @@ class Stats:
         avg = self.private_attendances.now / self.private_classes.now
         return f"{avg:.1f}".replace(".", ",").removesuffix(",0")
 
+
+@dataclass(frozen=True)
+class Money:
+    """El dinero en tres cajones, sin mezclarlos:
+
+    - **Cobré:** lo que ya entró este mes (pagos de alumnos y de Flow, por fecha de pago).
+    - **Me deben:** clases ya dadas y sin pagar. Alumnos = el total de la pantalla Dinero.
+      Flow = cortes ya cerrados que aún no pagó (el corte en curso todavía no se le reclama).
+    - **Espero cobrar:** lo que me deben + lo que Flow pagará por el corte en curso (clases
+      dadas y las que quedan por dar, menos lo que ya haya pagado de ese corte).
+    """
+
+    collected_private: Trend
+    collected_flow: Trend
+    owed_private: int
+    owed_flow: int
+    flow_current: int  # corte en curso de Flow: dadas + por dar - pagado
+
+    @property
+    def collected(self) -> Trend:
+        return Trend(
+            self.collected_private.now + self.collected_flow.now,
+            self.collected_private.before + self.collected_flow.before,
+        )
+
+    @property
+    def owed(self) -> int:
+        return self.owed_private + self.owed_flow
+
+    @property
+    def expected(self) -> int:
+        return self.owed + self.flow_current
+
     @property
     def flow_share(self) -> int:
-        """% de los ingresos que viene de Flow (para la barra partida)."""
-        total = self.total_income.now
-        return round(self.flow_income.now * 100 / total) if total else 0
+        """% de lo cobrado que viene de Flow (para la barra partida)."""
+        total = self.collected.now
+        return round(self.collected_flow.now * 100 / total) if total else 0
 
 
 # --- Próximas clases -----------------------------------------------------------------------
@@ -233,6 +269,36 @@ def anniversaries(session: Session, today: date) -> list[Anniversary]:
     return sorted(out, key=lambda a: a.on)
 
 
+def _collected(session: Session, start: date, end: date) -> tuple[int, int]:
+    """(cobrado de alumnos, cobrado de Flow) por fecha de pago, ambas incluidas."""
+    private = session.exec(
+        select(func.coalesce(func.sum(Payment.amount_cents), 0)).where(
+            col(Payment.paid_on) >= start, col(Payment.paid_on) <= end
+        )
+    ).one()
+    from_flow = session.exec(
+        select(func.coalesce(func.sum(FlowPayment.amount_cents), 0)).where(
+            col(FlowPayment.paid_on) >= start, col(FlowPayment.paid_on) <= end
+        )
+    ).one()
+    return int(private), int(from_flow)
+
+
+def money(session: Session, today: date) -> Money:
+    prev_start, prev_end = _same_span_last_month(today)
+    now_p, now_f = _collected(session, today.replace(day=1), today)
+    before_p, before_f = _collected(session, prev_start, prev_end)
+    current = flow.summary(session, flow.period_of(today))
+    planned = sum(c.price_cents for c in current.classes if c.status != FlowStatus.SKIPPED)
+    return Money(
+        collected_private=Trend(now_p, before_p),
+        collected_flow=Trend(now_f, before_f),
+        owed_private=money_overview(session).total_cents,
+        owed_flow=flow.pending_cents(session, today),
+        flow_current=max(planned - current.paid_cents, 0),
+    )
+
+
 def month_stats(session: Session, today: date) -> Stats:
     first = today.replace(day=1)
     prev_start, prev_end = _same_span_last_month(today)
@@ -254,6 +320,7 @@ def month_stats(session: Session, today: date) -> Stats:
         total_income=Trend(now_p[3] + flow_c, before_p[3] + flow_c0),
         flow_pending_cents=flow.pending_cents(session, today),
         anniversaries=anniversaries(session, today),
+        money=money(session, today),
     )
 
 

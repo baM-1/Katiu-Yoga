@@ -79,10 +79,12 @@ def parse_period(text: str) -> date | None:
 
 
 def generate(session: Session, today: date, *, ahead: int = AHEAD_DAYS) -> int:
-    """Crea las clases de Flow desde el inicio del periodo actual hasta `ahead` días por
-    delante. Idempotente: un día que ya tiene su clase (marcada o no) no se toca."""
-    start, _ = period_bounds(period_of(today))
-    end = today + timedelta(days=ahead)
+    """Crea las clases de Flow desde el inicio del periodo actual hasta el final del periodo
+    (o `ahead` días por delante, si es más). Idempotente: un día que ya tiene su clase
+    (marcada o no) no se toca."""
+    start, period_end = period_bounds(period_of(today))
+    # Siempre el corte entero (para saber lo que se espera cobrar) y como mínimo `ahead` días.
+    end = max(today + timedelta(days=ahead), period_end)
     # Solo cuentan las del contrato: una esporádica ese día no impide crear la de las 9:00.
     existing = set(
         session.exec(

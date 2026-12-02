@@ -50,9 +50,14 @@ def test_limites_del_periodo() -> None:
 def test_genera_martes_miercoles_y_jueves_sin_duplicar(session: Session) -> None:
     created = flow.generate(session, TODAY, ahead=0)
     days = [c.date for c in session.exec(select(FlowClass).order_by(FlowClass.date)).all()]
-    # Del 25 nov (miércoles) al 2 dic: mié 25, jue 26, mar 1, mié 2.
-    assert days == [date(2026, 11, 25), date(2026, 11, 26), date(2026, 12, 1), date(2026, 12, 2)]
-    assert created == 4
+    # Siempre el corte entero: del mié 25 nov al jue 24 dic, mar/mié/jue = 14 clases.
+    assert days[:4] == [
+        date(2026, 11, 25),
+        date(2026, 11, 26),
+        date(2026, 12, 1),
+        date(2026, 12, 2),
+    ]
+    assert days[-1] == date(2026, 12, 24) and created == len(days) == 14
     assert flow.generate(session, TODAY, ahead=0) == 0  # idempotente
     first = session.exec(select(FlowClass)).first()
     assert first and first.price_cents == 2000 and first.start_time == time(9, 0)
@@ -69,7 +74,7 @@ def test_corte_cuenta_solo_las_dadas_y_resta_los_pagos(session: Session) -> None
 
     dec = date(2026, 12, 1)
     s = flow.summary(session, dec)
-    assert (s.given, s.skipped, s.pending, s.owed_cents) == (2, 1, 1, 4500)
+    assert (s.given, s.skipped, s.pending, s.owed_cents) == (2, 1, 11, 4500)
     assert s.unmarked_until(TODAY) == 1 and not s.is_paid
 
     flow.record_payment(session, dec, date(2026, 12, 26), 4500)
@@ -250,3 +255,27 @@ def test_nueva_clase_particular_con_precio_manda_sobre_la_tarifa(
         data={"kind": "particular", "day": "2026-12-05", "start_time": "12:00", "price": "x"},
     )
     assert bad.status_code == 422 and "Revisa el precio" in bad.text
+
+
+def test_dinero_en_tres_cajones_cobre_me_deben_espero_cobrar(
+    session: Session, friday_class: ClassSession, students: list[Student]
+) -> None:
+    from katiu.attendance.service import toggle_paid
+
+    # Alumnos: dos vinieron el 13 nov, una pagó el 1 dic y la otra debe 30 €.
+    for st in students[:2]:
+        toggle_attendance(session, friday_class.id or 0, st.id or 0)
+    toggle_paid(session, friday_class.id or 0, students[0].id or 0, date(2026, 12, 1))
+    # Flow: noviembre cerrado con 2 clases dadas sin pagar; diciembre en curso.
+    flow.generate(session, date(2026, 11, 20), ahead=0)  # crea las de 28 oct - 20 nov
+    flow.generate(session, TODAY, ahead=30)
+    flow.settle(session, datetime(2026, 12, 2, 12, 0))
+    nov = flow.summary(session, date(2026, 11, 1))
+    flow.record_payment(session, date(2026, 11, 1), date(2026, 12, 1), nov.owed_cents - 4000)
+
+    m = dashboard.money(session, TODAY)
+    assert m.collected_private.now == 3000 and m.collected_flow.now == nov.owed_cents - 4000
+    assert (m.owed_private, m.owed_flow) == (3000, 4000)
+    dec = flow.summary(session, date(2026, 12, 1))
+    assert m.flow_current == len(dec.classes) * 2000  # todo el corte de diciembre
+    assert m.expected == 7000 + m.flow_current
