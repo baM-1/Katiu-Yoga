@@ -19,8 +19,8 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 - **Refresco visual** según las referencias de Lalo: bloque oscuro con curvas de nivel, números
   grandes en coral, botón píldora coral, baldosas menta/coral/sol y barra inferior flotante.
 - Las clases de Flow que ya terminaron cuentan solas como dadas; Kat solo marca «No di».
-- **Dinero en tres cajones** en Hoy: Cobré (con ↑↓), Me deben y Espero cobrar, con su
-  desglose alumnos / Flow.
+- **Dinero por fuente** en Hoy, particulares y Flow por separado: Cobré (con ↑↓), Me deben y
+  Si cobro todo, con una barra de lo cobrado frente a lo pendiente.
 - **«+ Nueva clase»** en Hoy: clase esporádica, particular o de Flow, con su precio y duración.
 - Migración `9e3f4a5b6c7d`: tablas `flow_classes` y `flow_payments`, y `class_sessions.confirmed`
   y `class_sessions.price_fixed`.

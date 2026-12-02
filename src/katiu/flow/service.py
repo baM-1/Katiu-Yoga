@@ -290,12 +290,9 @@ def history(session: Session, today: date, months: int = 6) -> list[PeriodSummar
 
 
 def pending_cents(session: Session, today: date, months: int = 12) -> int:
-    """Lo que Flow aún debe de cortes YA CERRADOS. El corte en curso no cuenta: se cobra al
-    cerrar (el día 25)."""
-    current = period_of(today)
-    return sum(
-        max(s.balance_cents, 0) for s in history(session, today, months) if s.period != current
-    )
+    """Lo que Flow aún no ha pagado de las clases ya dadas, sumando todos los cortes (el que
+    está en curso incluido)."""
+    return sum(max(s.balance_cents, 0) for s in history(session, today, months))
 
 
 def record_payment(session: Session, period: date, paid_on: date, amount_cents: int) -> FlowPayment:

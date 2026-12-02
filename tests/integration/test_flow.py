@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, col, select
 
 from katiu.attendance.models import Attendance
-from katiu.attendance.service import toggle_attendance
+from katiu.attendance.service import toggle_attendance, toggle_paid
 from katiu.classes.models import ClassSession, Plan
 from katiu.core import clock
 from katiu.dashboard import service as dashboard
@@ -257,25 +257,23 @@ def test_nueva_clase_particular_con_precio_manda_sobre_la_tarifa(
     assert bad.status_code == 422 and "Revisa el precio" in bad.text
 
 
-def test_dinero_en_tres_cajones_cobre_me_deben_espero_cobrar(
+def test_dinero_por_fuente_cobre_me_deben_si_cobro_todo(
     session: Session, friday_class: ClassSession, students: list[Student]
 ) -> None:
-    from katiu.attendance.service import toggle_paid
-
     # Alumnos: dos vinieron el 13 nov, una pagó el 1 dic y la otra debe 30 €.
     for st in students[:2]:
         toggle_attendance(session, friday_class.id or 0, st.id or 0)
     toggle_paid(session, friday_class.id or 0, students[0].id or 0, date(2026, 12, 1))
-    # Flow: noviembre cerrado con 2 clases dadas sin pagar; diciembre en curso.
-    flow.generate(session, date(2026, 11, 20), ahead=0)  # crea las de 28 oct - 20 nov
-    flow.generate(session, TODAY, ahead=30)
+    # Flow: noviembre pagado menos 40 € (pagado el 1 dic); diciembre: 4 clases dadas = 80 €.
+    flow.generate(session, date(2026, 11, 20), ahead=0)
+    flow.generate(session, TODAY)
     flow.settle(session, datetime(2026, 12, 2, 12, 0))
     nov = flow.summary(session, date(2026, 11, 1))
     flow.record_payment(session, date(2026, 11, 1), date(2026, 12, 1), nov.owed_cents - 4000)
 
     m = dashboard.money(session, TODAY)
-    assert m.collected_private.now == 3000 and m.collected_flow.now == nov.owed_cents - 4000
-    assert (m.owed_private, m.owed_flow) == (3000, 4000)
-    dec = flow.summary(session, date(2026, 12, 1))
-    assert m.flow_current == len(dec.classes) * 2000  # todo el corte de diciembre
-    assert m.expected == 7000 + m.flow_current
+    assert (m.private.collected.now, m.private.owed, m.private.total) == (3000, 3000, 6000)
+    assert m.private.collected_share == 50
+    assert m.flow.collected.now == nov.owed_cents - 4000
+    assert m.flow.owed == 4000 + 8000  # lo que falta de noviembre + lo dado en diciembre
+    assert m.flow.total == m.flow.collected.now + 12000

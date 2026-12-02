@@ -438,14 +438,27 @@ ul.stack { list-style: none; margin: 0; padding: 0; }
 .choice input { accent-color: var(--accent); width: 18px; height: 18px; }
 .choice label:has(input:checked) { border-color: var(--accent); background: var(--tile-mint); }
 
-/* --- Me deben / Espero cobrar: dos baldosas grandes con su desglose --- */
-.money-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }
-.tile--big { padding: var(--space-4); gap: .3rem; }
-.tile--big .tile__num { font-size: 2rem; }
-.tile__split {
-  display: flex; justify-content: space-between; gap: var(--space-2); width: 100%;
-  font-size: .82rem; color: var(--text); border-top: 1px solid rgb(12 39 52 / .1); padding-top: .3rem;
+/* --- Dinero por fuente: Cobré / Me deben / Si cobro todo --- */
+.pocket {
+  display: block; color: var(--hero-text); text-decoration: none; margin-top: var(--space-2);
+  background: var(--hero-bg) url("../img/contornos.svg") right / cover no-repeat;
+  border-radius: 24px; padding: var(--space-4);
 }
-.tile__split:first-of-type { margin-top: var(--space-2); }
-.tile__split span { color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-color-scheme: dark) { .tile__split { border-top-color: rgb(255 255 255 / .1); } }
+.pocket--flow { background-position: left; }
+.pocket__name { font: 600 1.35rem/1.1 var(--font-display); }
+.pocket__total { text-align: right; line-height: 1.1; }
+.pocket__total span { display: block; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; color: var(--hero-muted); }
+.pocket__total b { font: 600 1.6rem/1.1 var(--font-display); color: var(--hero-num); }
+.pocket .split { margin: var(--space-3) 0; }
+.pocket__cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.pocket__cols > div { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; min-width: 0; }
+.pocket .tile__label, .pocket .tile__hint { color: var(--hero-muted); }
+.pocket__num { font: 600 1.9rem/1.1 var(--font-display); color: var(--hero-text); }
+.pocket .trend { background: rgb(255 255 255 / .1); color: var(--hero-text); }
+.pocket .trend--up { background: rgb(127 209 174 / .2); color: #A8E6C9; }
+.pocket .trend--down { background: rgb(255 156 138 / .2); color: #FFC2B6; }
+.pocket__note { font-size: .82rem; margin-top: var(--space-2); }
+.split__paid { fill: var(--turquesa); }
+.split__owed { fill: var(--coral); }
+.dot--paid { background: var(--turquesa); }
+.dot--owed { background: var(--coral); }

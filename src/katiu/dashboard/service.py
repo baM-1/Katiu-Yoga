@@ -86,7 +86,6 @@ class Stats:
     flow_classes: Trend
     flow_income: Trend
     total_income: Trend
-    flow_pending_cents: int
     anniversaries: list[Anniversary]
     money: "Money"
 
@@ -100,42 +99,31 @@ class Stats:
 
 
 @dataclass(frozen=True)
-class Money:
-    """El dinero en tres cajones, sin mezclarlos:
+class Pocket:
+    """El dinero de una fuente (particulares o Flow) en tres cifras:
 
-    - **Cobré:** lo que ya entró este mes (pagos de alumnos y de Flow, por fecha de pago).
-    - **Me deben:** clases ya dadas y sin pagar. Alumnos = el total de la pantalla Dinero.
-      Flow = cortes ya cerrados que aún no pagó (el corte en curso todavía no se le reclama).
-    - **Espero cobrar:** lo que me deben + lo que Flow pagará por el corte en curso (clases
-      dadas y las que quedan por dar, menos lo que ya haya pagado de ese corte).
+    - **Cobré:** lo que ya entró este mes, por fecha de pago (con ↑↓ frente al mes anterior).
+    - **Me deben:** clases ya dadas que aún no me han pagado (de cualquier mes).
+    - **Si cobro todo:** cobré + me deben.
     """
 
-    collected_private: Trend
-    collected_flow: Trend
-    owed_private: int
-    owed_flow: int
-    flow_current: int  # corte en curso de Flow: dadas + por dar - pagado
+    collected: Trend
+    owed: int
 
     @property
-    def collected(self) -> Trend:
-        return Trend(
-            self.collected_private.now + self.collected_flow.now,
-            self.collected_private.before + self.collected_flow.before,
-        )
+    def total(self) -> int:
+        return self.collected.now + self.owed
 
     @property
-    def owed(self) -> int:
-        return self.owed_private + self.owed_flow
+    def collected_share(self) -> int:
+        """% del total que ya está cobrado (para la barra)."""
+        return round(self.collected.now * 100 / self.total) if self.total else 0
 
-    @property
-    def expected(self) -> int:
-        return self.owed + self.flow_current
 
-    @property
-    def flow_share(self) -> int:
-        """% de lo cobrado que viene de Flow (para la barra partida)."""
-        total = self.collected.now
-        return round(self.collected_flow.now * 100 / total) if total else 0
+@dataclass(frozen=True)
+class Money:
+    private: Pocket
+    flow: Pocket
 
 
 # --- Próximas clases -----------------------------------------------------------------------
@@ -288,14 +276,9 @@ def money(session: Session, today: date) -> Money:
     prev_start, prev_end = _same_span_last_month(today)
     now_p, now_f = _collected(session, today.replace(day=1), today)
     before_p, before_f = _collected(session, prev_start, prev_end)
-    current = flow.summary(session, flow.period_of(today))
-    planned = sum(c.price_cents for c in current.classes if c.status != FlowStatus.SKIPPED)
     return Money(
-        collected_private=Trend(now_p, before_p),
-        collected_flow=Trend(now_f, before_f),
-        owed_private=money_overview(session).total_cents,
-        owed_flow=flow.pending_cents(session, today),
-        flow_current=max(planned - current.paid_cents, 0),
+        private=Pocket(Trend(now_p, before_p), money_overview(session).total_cents),
+        flow=Pocket(Trend(now_f, before_f), flow.pending_cents(session, today)),
     )
 
 
@@ -318,7 +301,6 @@ def month_stats(session: Session, today: date) -> Stats:
         flow_classes=Trend(flow_n, flow_n0),
         flow_income=Trend(flow_c, flow_c0),
         total_income=Trend(now_p[3] + flow_c, before_p[3] + flow_c0),
-        flow_pending_cents=flow.pending_cents(session, today),
         anniversaries=anniversaries(session, today),
         money=money(session, today),
     )

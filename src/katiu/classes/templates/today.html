@@ -100,44 +100,37 @@
   </div>
 
   {% set m = stats.money %}
-  <div class="total-card">
+  {% for name, pocket, link, mod in [("Particulares", m.private, "/dinero", ""), ("Flow", m.flow, "/flow#corte", " pocket--flow")] %}
+  <a class="pocket{{ mod }}" href="{{ link }}">
     <div class="spread">
-      <p class="tile__label">Cobré en {{ stats.month_name }}</p>
-      {{ trend(m.collected, money=true) }}
+      <p class="pocket__name">{{ name }}</p>
+      <p class="pocket__total"><span>Si cobro todo</span> <b>{{ eur(pocket.total, decimals=false) }}</b></p>
     </div>
-    <p class="total-card__num">{{ eur(m.collected.now, decimals=false) }}</p>
     <svg class="split" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <rect class="split__track" x="0" y="0" width="100" height="8" rx="4"/>
-      {% if m.collected.now %}
-      <rect class="split__private" x="0" y="0" width="{{ 100 - m.flow_share }}" height="8"/>
-      <rect class="split__flow" x="{{ 100 - m.flow_share }}" y="0" width="{{ m.flow_share }}" height="8"/>
+      {% if pocket.total %}
+      <rect class="split__paid" x="0" y="0" width="{{ pocket.collected_share }}" height="8"/>
+      <rect class="split__owed" x="{{ pocket.collected_share }}" y="0" width="{{ 100 - pocket.collected_share }}" height="8"/>
       {% endif %}
     </svg>
-    <p class="split__legend">
-      <span><i class="dot dot--private"></i>Particulares {{ eur(m.collected_private.now, decimals=false) }}</span>
-      <span><i class="dot dot--flow"></i>Flow {{ eur(m.collected_flow.now, decimals=false) }}</span>
-    </p>
-  </div>
-
-  <div class="money-pair">
-    <a class="tile tile--coral tile--big" href="/dinero">
-      <span class="tile__label">Me deben</span>
-      <b class="tile__num">{{ eur(m.owed, decimals=false) }}</b>
-      <span class="tile__hint">Clases dadas sin pagar</span>
-      <span class="tile__split"><span>Alumnos</span><b>{{ eur(m.owed_private, decimals=false) }}</b></span>
-      <span class="tile__split"><span>Flow</span><b>{{ eur(m.owed_flow, decimals=false) }}</b></span>
-    </a>
-    <a class="tile tile--sun tile--big" href="/flow#corte">
-      <span class="tile__label">Espero cobrar</span>
-      <b class="tile__num">{{ eur(m.expected, decimals=false) }}</b>
-      <span class="tile__hint">Lo que me deben y el corte de Flow</span>
-      <span class="tile__split"><span>Me deben</span><b>{{ eur(m.owed, decimals=false) }}</b></span>
-      <span class="tile__split"><span>Flow {{ stats.flow_period_name }}</span><b>{{ eur(m.flow_current, decimals=false) }}</b></span>
-    </a>
-  </div>
+    <div class="pocket__cols">
+      <div>
+        <span class="tile__label"><i class="dot dot--paid"></i>Cobré</span>
+        <b class="pocket__num">{{ eur(pocket.collected.now, decimals=false) }}</b>
+        {{ trend(pocket.collected, money=true) }}
+      </div>
+      <div>
+        <span class="tile__label"><i class="dot dot--owed"></i>Me deben</span>
+        <b class="pocket__num">{{ eur(pocket.owed, decimals=false) }}</b>
+        <span class="tile__hint">{{ "aún no me pagan" if pocket.owed else "al día · cero karma" }}</span>
+      </div>
+    </div>
+  </a>
+  {% endfor %}
+  <p class="muted pocket__note">Cobré: lo que entró en {{ stats.month_name }}. Me deben: clases dadas sin pagar. Si cobro todo: las dos juntas.</p>
 
   <h3 class="group-title">Particulares</h3>
-  <div class="tiles">
+  <div class="tiles tiles--3">
     <div class="tile tile--mint">
       <span class="tile__label">Clases dadas</span>
       <b class="tile__num">{{ stats.private_classes.now }}</b>{{ trend(stats.private_classes) }}
@@ -148,30 +141,21 @@
       <span class="tile__hint">{{ stats.avg_attendance }} por clase</span>
     </div>
     <div class="tile">
-      <span class="tile__label">Alumnos activos</span>
+      <span class="tile__label">Alumnos</span>
       <b class="tile__num">{{ stats.private_students.now }}</b>{{ trend(stats.private_students) }}
-      <span class="tile__hint">vinieron este mes</span>
-    </div>
-    <div class="tile">
-      <span class="tile__label">Cobré</span>
-      <b class="tile__num">{{ eur(m.collected_private.now, decimals=false) }}</b>{{ trend(m.collected_private, money=true) }}
+      <span class="tile__hint">vinieron</span>
     </div>
   </div>
 
   <h3 class="group-title">Flow <span class="muted">· corte de {{ stats.flow_period_name }}</span></h3>
-  <div class="tiles tiles--3">
+  <div class="tiles">
     <div class="tile tile--mint">
       <span class="tile__label">Clases dadas</span>
       <b class="tile__num">{{ stats.flow_classes.now }}</b>{{ trend(stats.flow_classes) }}
     </div>
-    <div class="tile">
-      <span class="tile__label">Cobré</span>
-      <b class="tile__num">{{ eur(m.collected_flow.now, decimals=false) }}</b>{{ trend(m.collected_flow, money=true) }}
-    </div>
-    <a class="tile" href="/flow#corte">
-      <span class="tile__label">Me debe</span>
-      <b class="tile__num">{{ eur(m.owed_flow, decimals=false) }}</b>
-      <span class="tile__hint">{{ "cortes cerrados" if m.owed_flow else "Al día · cero karma" }}</span>
+    <a class="tile" href="/flow">
+      <span class="tile__label">Valen</span>
+      <b class="tile__num">{{ eur(stats.flow_income.now, decimals=false) }}</b>{{ trend(stats.flow_income, money=true) }}
     </a>
   </div>
 
