@@ -18,7 +18,9 @@ class FlowClass(SQLModel, table=True):
 
     __tablename__ = "flow_classes"  # pyright: ignore[reportAssignmentType]
     # Dos clases a la misma hora el mismo día no existen: lo garantiza la BD.
-    __table_args__ = (UniqueConstraint("date", "start_time"),)
+    __table_args__ = (
+        UniqueConstraint("date", "start_time", name="uq_flow_classes_date_start_time"),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     date: dt.date = Field(index=True)
@@ -27,7 +29,7 @@ class FlowClass(SQLModel, table=True):
     price_cents: int = Field(ge=0)  # copiado al crearla; editable por clase
     status: FlowStatus = FlowStatus.PENDING
     # Clase esporádica creada a mano (no sale del contrato de mar/mié/jue).
-    extra: bool = False
+    extra: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
 
 
 class FlowPayment(SQLModel, table=True):

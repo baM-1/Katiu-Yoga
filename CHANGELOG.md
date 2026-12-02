@@ -22,8 +22,9 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 - **Dinero por fuente** en Hoy, particulares y Flow por separado: Cobré (con ↑↓), Me deben y
   Si cobro todo, con una barra de lo cobrado frente a lo pendiente.
 - **«+ Nueva clase»** en Hoy: clase esporádica, particular o de Flow, con su precio y duración.
-- Migración `9e3f4a5b6c7d`: tablas `flow_classes` y `flow_payments`, y `class_sessions.confirmed`
-  y `class_sessions.price_fixed`.
+- Migración `9e3f4a5b6c7d`: tablas `flow_classes` y `flow_payments`, y `class_sessions.confirmed`.
+- Migración `a1b2c3d4e5f6`: `flow_classes.extra` (varias clases de Flow el mismo día) y
+  `class_sessions.price_fixed`.
 
 ### Añadido (cambios de horario)
 - **Cancelar una clase concreta** desde Pasar lista ("Cancelar o mover esta clase"). Se marca
