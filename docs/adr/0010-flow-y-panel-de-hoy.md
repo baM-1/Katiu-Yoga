@@ -17,6 +17,12 @@ panel: lo próximo (con un botón «Confirmo») y los números del mes comparado
 - **Las clases salen solas** (martes, miércoles y jueves) desde el inicio del periodo actual
   hasta dos semanas por delante, igual que el horario. Kat marca «Di» o «No di». Un festivo es
   simplemente «No di». Hora y precio se pueden cambiar clase a clase.
+- **Una clase de Flow que ya terminó cuenta sola como dada** (Lalo, 2026-12-02: Kat da
+  siempre mar/mié/jue). Kat solo marca las excepciones con «No di»; esas no se tocan.
+- **«+ Nueva clase» en Hoy:** clase esporádica particular o de Flow, con fecha, hora, minutos y
+  precio. En Flow queda como `extra` (no frena la generación de la de las 9:00). En una
+  particular, si Kat pone precio, se guarda con `price_fixed` y manda sobre la tarifa de cada
+  alumno (ADR-0008); sin precio, todo sigue igual que antes.
 - **Periodo = mes en que termina:** del 25 nov al 24 dic es "diciembre". El 24 es el último día
   que cuenta; el 25 empieza el siguiente.
 - **Lo que Flow debe no se guarda:** se calcula (clases dadas × precio − pagos), como el saldo

@@ -3,6 +3,7 @@
 import datetime as dt
 from enum import StrEnum
 
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -16,14 +17,17 @@ class FlowClass(SQLModel, table=True):
     """Una clase de Flow en una fecha. Salen solas (martes, miércoles y jueves)."""
 
     __tablename__ = "flow_classes"  # pyright: ignore[reportAssignmentType]
+    # Dos clases a la misma hora el mismo día no existen: lo garantiza la BD.
+    __table_args__ = (UniqueConstraint("date", "start_time"),)
 
     id: int | None = Field(default=None, primary_key=True)
-    # Una clase de Flow por día: así la generación automática nunca la duplica.
-    date: dt.date = Field(index=True, unique=True)
+    date: dt.date = Field(index=True)
     start_time: dt.time
     duration_min: int = Field(default=45, ge=1)
     price_cents: int = Field(ge=0)  # copiado al crearla; editable por clase
     status: FlowStatus = FlowStatus.PENDING
+    # Clase esporádica creada a mano (no sale del contrato de mar/mié/jue).
+    extra: bool = False
 
 
 class FlowPayment(SQLModel, table=True):

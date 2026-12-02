@@ -62,8 +62,11 @@ def price_for(student_plan: Plan | None, cls: ClassSession, class_plan: Plan | N
 
     Si el alumno tiene una tarifa de grupo de clase suelta (Normal 30 €, Reggio 21 €…) y la
     clase es de grupo, manda su tarifa (al precio de hoy). En cualquier otro caso (sin tarifa,
-    bono, tarifa individual, clase individual) se cobra el precio de la clase.
+    bono, tarifa individual, clase individual) se cobra el precio de la clase. Si Kat puso el
+    precio a mano al crear la clase (`price_fixed`), manda ese precio para todos.
     """
+    if cls.price_fixed:
+        return cls.price_cents
     if (
         student_plan is not None
         and student_plan.kind == PlanKind.DROP_IN

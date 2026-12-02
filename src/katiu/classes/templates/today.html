@@ -18,7 +18,7 @@
   </div>
   <span class="logo" role="img" aria-label="Katiu Yoga"></span>
 </header>
-{% if error %}<p class="notice notice--error" role="alert">No se pudo confirmar esa clase. Recarga y vuelve a probar.</p>{% endif %}
+{% if error %}<p class="notice notice--error" role="alert">{{ error }}</p>{% endif %}
 
 {% if hero %}
 <section class="hero hero--next" aria-labelledby="proxima">
@@ -182,5 +182,32 @@
 </div>
 {% endif %}
 
-<p class="center mt-6"><a href="/ajustes/horario#extra">+ Abrir una clase extra</a></p>
+{% set f = form %}
+<details class="disclosure mt-6" id="nueva"{% if f %} open{% endif %}>
+  <summary>{{ icon("plus") }} Nueva clase</summary>
+  <form class="disclosure__body" method="post" action="/clases/nueva">
+    <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+    <fieldset class="choice">
+      <legend>¿De quién es?</legend>
+      <label><input type="radio" name="kind" value="particular"{% if f.kind != "flow" %} checked{% endif %}> Particular</label>
+      <label><input type="radio" name="kind" value="flow"{% if f.kind == "flow" %} checked{% endif %}> Flow</label>
+    </fieldset>
+    <div class="form-row">
+      <div class="field"><label for="n-day">Fecha</label>
+        <input class="input" id="n-day" name="day" type="date" required value="{{ f.day or today.isoformat() }}"></div>
+      <div class="field"><label for="n-time">Hora</label>
+        <input class="input" id="n-time" name="start_time" type="time" required value="{{ f.start_time or '09:00' }}"></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label for="n-price">Precio (€)</label>
+        <input class="input" id="n-price" name="price" inputmode="decimal" placeholder="El de siempre" value="{{ f.price or '' }}"></div>
+      <div class="field"><label for="n-min">Minutos</label>
+        <input class="input" id="n-min" name="duration_min" type="number" min="15" step="5" placeholder="60 · Flow 45" value="{{ f.duration_min or '' }}"></div>
+    </div>
+    <div class="field"><label for="n-plan">Tipo de clase <small>(solo particulares)</small></label>
+      <select class="input" id="n-plan" name="plan_id">{% for p in plans %}<option value="{{ p.id }}">{{ p.name.split(" · ")[0] }} · {{ eur(p.price_cents, decimals=false) }}</option>{% endfor %}</select></div>
+    <p class="muted">Sin precio: Flow a 20 € y particulares con la tarifa de cada alumno. Si pones un precio, vale para todos en esa clase.</p>
+    <button class="btn btn--coral" type="submit">Crear clase {{ icon("chevron") }}</button>
+  </form>
+</details>
 {% endblock %}

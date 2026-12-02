@@ -5,14 +5,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlmodel import col, select
 
 from katiu.accounts.service import AccountError, change_password
 from katiu.audit import service as audit
 from katiu.audit.models import AuditAction, AuditTarget
 from katiu.classes import service as classes
 from katiu.classes import tariffs
-from katiu.classes.models import Modality, Plan, PlanFormat, PlanKind
+from katiu.classes.models import Modality, PlanFormat
 from katiu.core import clock
 from katiu.core.money import format_eur
 from katiu.core.security import verify_csrf
@@ -21,17 +20,6 @@ from katiu.core.web import CurrentUser, DbSession
 
 router = APIRouter()
 write = APIRouter(dependencies=[Depends(verify_csrf)])
-
-
-def _bookable_plans(db: DbSession) -> list[Plan]:
-    """Solo las clases sueltas activas: un horario se define por el tipo de clase, no por bono."""
-    return list(
-        db.exec(
-            select(Plan)
-            .where(col(Plan.active), Plan.kind == PlanKind.DROP_IN)
-            .order_by(col(Plan.id))
-        ).all()
-    )
 
 
 @router.get("/mas", response_class=HTMLResponse)
@@ -54,7 +42,7 @@ def _schedule_page(
         {
             "section": "mas",
             "slots": classes.active_slots(db),
-            "plans": _bookable_plans(db),
+            "plans": classes.bookable_plans(db),
             "weekdays": classes.WEEKDAYS,
             "today": clock.today(),
             "message": message,

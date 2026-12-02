@@ -4,10 +4,11 @@ from datetime import date, datetime, time
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
+from katiu.attendance.models import Attendance
 from katiu.attendance.service import toggle_attendance
-from katiu.classes.models import ClassSession
+from katiu.classes.models import ClassSession, Plan
 from katiu.core import clock
 from katiu.dashboard import service as dashboard
 from katiu.flow import service as flow
@@ -89,7 +90,7 @@ def test_pantalla_flow_marcar_y_apuntar_pago(logged: TestClient, fixed_today: da
 
     res = logged.post(
         "/flow/pagos",
-        data={"periodo": "2026-12", "paid_on": "2026-12-26", "amount": "20"},
+        data={"periodo": "2026-12", "paid_on": "2026-12-26", "amount": "60"},
         follow_redirects=False,
     )
     assert res.status_code == 303
@@ -178,3 +179,74 @@ def test_aniversarios_proximos(session: Session) -> None:
 def test_css_y_js_llevan_version_para_no_usar_cache_vieja(logged: TestClient) -> None:
     html = logged.get("/").text
     assert "css/components.css?v=" in html and "js/app.js?v=" in html
+
+
+def test_las_clases_que_ya_terminaron_cuentan_solas_como_dadas(session: Session) -> None:
+    flow.generate(session, TODAY, ahead=0)
+    # Mié 2 dic a las 9:30: la de hoy (9:00-9:45) aún no ha terminado.
+    assert flow.settle(session, datetime(2026, 12, 2, 9, 30)) == 3
+    assert flow.settle(session, datetime(2026, 12, 2, 9, 45)) == 1
+    s = flow.summary(session, date(2026, 12, 1))
+    assert (s.given, s.owed_cents) == (4, 8000)  # del 25 nov al 2 dic: 4 clases = 80 €
+    # Una marcada «No di» no se vuelve a dar por dada.
+    first = s.classes[0]
+    flow.set_status(session, first.id or 0, FlowStatus.SKIPPED)
+    flow.settle(session, datetime(2026, 12, 3, 12, 0))
+    session.refresh(first)
+    assert first.status == FlowStatus.SKIPPED
+
+
+def test_nueva_clase_esporadica_de_flow_con_su_precio(
+    logged: TestClient, session: Session, fixed_today: date
+) -> None:
+    res = logged.post(
+        "/clases/nueva",
+        data={"kind": "flow", "day": "2026-12-02", "start_time": "18:00", "price": "25"},
+        follow_redirects=False,
+    )
+    assert res.status_code == 303 and res.headers["location"].startswith("/flow?periodo=2026-12")
+    extra = session.exec(select(FlowClass).where(col(FlowClass.extra))).one()
+    assert (extra.price_cents, extra.duration_min) == (2500, 45)
+    # La esporádica no impide que salga la del contrato de ese día.
+    logged.get("/flow")
+    assert len(session.exec(select(FlowClass).where(FlowClass.date == fixed_today)).all()) == 2
+    dup = logged.post(
+        "/clases/nueva", data={"kind": "flow", "day": "2026-12-02", "start_time": "18:00"}
+    )
+    assert dup.status_code == 422 and "Ya hay una clase de Flow" in dup.text
+
+
+def test_nueva_clase_particular_con_precio_manda_sobre_la_tarifa(
+    logged: TestClient,
+    session: Session,
+    group_plan: Plan,
+    students: list[Student],
+    fixed_today: date,
+) -> None:
+    res = logged.post(
+        "/clases/nueva",
+        data={
+            "kind": "particular",
+            "day": "2026-12-05",
+            "start_time": "11:00",
+            "price": "15",
+            "duration_min": "90",
+            "plan_id": str(group_plan.id),
+        },
+        follow_redirects=False,
+    )
+    assert res.status_code == 303
+    cls = session.exec(select(ClassSession).where(ClassSession.date == date(2026, 12, 5))).one()
+    assert cls.price_fixed and cls.price_cents == 1500 and cls.duration_min == 90
+    students[0].default_plan_id = group_plan.id  # su tarifa normal (30 €) no manda aquí
+    session.add(students[0])
+    session.commit()
+    toggle_attendance(session, cls.id or 0, students[0].id or 0)
+    att = session.exec(select(Attendance).where(Attendance.class_session_id == cls.id)).one()
+    assert att.price_cents == 1500
+
+    bad = logged.post(
+        "/clases/nueva",
+        data={"kind": "particular", "day": "2026-12-05", "start_time": "12:00", "price": "x"},
+    )
+    assert bad.status_code == 422 and "Revisa el precio" in bad.text

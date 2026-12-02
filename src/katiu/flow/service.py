@@ -9,7 +9,7 @@ de los alumnos. Así nunca hay dos números que se contradigan.
 """
 
 from dataclasses import dataclass
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlmodel import Session, col, func, select
 
@@ -83,10 +83,13 @@ def generate(session: Session, today: date, *, ahead: int = AHEAD_DAYS) -> int:
     delante. Idempotente: un día que ya tiene su clase (marcada o no) no se toca."""
     start, _ = period_bounds(period_of(today))
     end = today + timedelta(days=ahead)
+    # Solo cuentan las del contrato: una esporádica ese día no impide crear la de las 9:00.
     existing = set(
         session.exec(
             select(col(FlowClass.date)).where(
-                col(FlowClass.date) >= start, col(FlowClass.date) <= end
+                col(FlowClass.date) >= start,
+                col(FlowClass.date) <= end,
+                col(FlowClass.extra).is_(False),
             )
         ).all()
     )
@@ -104,6 +107,53 @@ def generate(session: Session, today: date, *, ahead: int = AHEAD_DAYS) -> int:
     if created:
         session.commit()
     return created
+
+
+def settle(session: Session, now: datetime) -> int:
+    """Las clases ya terminadas que siguen sin marcar cuentan solas como dadas: Kat solo marca
+    las excepciones («No di»: festivo, no hubo clase). Devuelve cuántas marcó."""
+    naive = now.replace(tzinfo=None)
+    pending = session.exec(
+        select(FlowClass).where(
+            FlowClass.status == FlowStatus.PENDING, col(FlowClass.date) <= naive.date()
+        )
+    ).all()
+    done = 0
+    for cls in pending:
+        end = datetime.combine(cls.date, cls.start_time) + timedelta(minutes=cls.duration_min)
+        if end <= naive:
+            cls.status = FlowStatus.GIVEN
+            session.add(cls)
+            done += 1
+    if done:
+        session.commit()
+    return done
+
+
+def create_extra(
+    session: Session,
+    day: date,
+    start: time,
+    duration_min: int = DURATION_MIN,
+    price_cents: int = PRICE_CENTS,
+) -> FlowClass:
+    """Una clase de Flow esporádica (otro día, otra hora u otro precio)."""
+    if price_cents <= 0:
+        raise FlowError("El precio tiene que ser mayor que 0.")
+    if duration_min < 15:
+        raise FlowError("La clase tiene que durar al menos 15 minutos.")
+    clash = session.exec(
+        select(FlowClass).where(FlowClass.date == day, FlowClass.start_time == start)
+    ).first()
+    if clash:
+        raise FlowError(f"Ya hay una clase de Flow ese día a las {start:%H:%M}.")
+    cls = FlowClass(
+        date=day, start_time=start, duration_min=duration_min, price_cents=price_cents, extra=True
+    )
+    session.add(cls)
+    session.commit()
+    session.refresh(cls)
+    return cls
 
 
 def get_class(session: Session, class_id: int) -> FlowClass:
@@ -137,7 +187,7 @@ def classes_between(session: Session, start: date, end: date) -> list[FlowClass]
         session.exec(
             select(FlowClass)
             .where(col(FlowClass.date) >= start, col(FlowClass.date) <= end)
-            .order_by(col(FlowClass.date))
+            .order_by(col(FlowClass.date), col(FlowClass.start_time))
         ).all()
     )
 
@@ -148,7 +198,7 @@ def upcoming(session: Session, today: date, limit: int = 3) -> list[FlowClass]:
         session.exec(
             select(FlowClass)
             .where(col(FlowClass.date) >= today, FlowClass.status != FlowStatus.SKIPPED)
-            .order_by(col(FlowClass.date))
+            .order_by(col(FlowClass.date), col(FlowClass.start_time))
             .limit(limit)
         ).all()
     )
