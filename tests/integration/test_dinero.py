@@ -68,7 +68,7 @@ def test_pantalla_dinero(
     logged: TestClient, session: Session, friday_class: ClassSession, students: list[Student]
 ) -> None:
     empty = logged.get("/dinero")
-    assert empty.status_code == 200 and "Nadie te debe nada" in empty.text
+    assert empty.status_code == 200 and "Ningún alumno te debe nada" in empty.text
 
     ana = students[0]
     ana.phone_e164 = "+34600111222"
@@ -77,9 +77,9 @@ def test_pantalla_dinero(
     logged.post(f"/clases/{friday_class.id}/alumnos/{ana.id}/asistencia")
 
     page = logged.get("/dinero")
-    assert "Ana Prueba" in page.text and "Te deben" in page.text and "30 €" in page.text
+    assert "Ana Prueba" in page.text and "Me deben" in page.text and "30 €" in page.text
     assert "wa.me/34600111222?text=" in page.text
 
     res = logged.post(f"/dinero/alumnos/{ana.id}/cobrar-todo", follow_redirects=False)
     assert res.status_code == 303 and res.headers["location"] == "/dinero?ok=todo"
-    assert "Nadie te debe nada" in logged.get("/dinero?ok=todo").text
+    assert "Ningún alumno te debe nada" in logged.get("/dinero?ok=todo").text

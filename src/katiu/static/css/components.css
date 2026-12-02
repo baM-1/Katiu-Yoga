@@ -462,3 +462,5 @@ ul.stack { list-style: none; margin: 0; padding: 0; }
 .split__owed { fill: var(--coral); }
 .dot--paid { background: var(--turquesa); }
 .dot--owed { background: var(--coral); }
+.avatar--flow { background: var(--tile-mint); color: var(--accent-ink); }
+.debtor .disclosure__body > a.muted { font-size: .88rem; }

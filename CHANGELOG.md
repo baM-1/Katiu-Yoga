@@ -6,6 +6,11 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido (Dinero con desglose)
+- **Pestaña Dinero** arriba con los mismos bloques que Hoy (Particulares y Flow: Cobré · Me
+  deben · Si cobro todo). Debajo: quién debe de los alumnos (como antes) y **Flow · cortes**,
+  cada corte con sus clases dadas, pagos, lo que falta y «Flow me pagó» ahí mismo.
+
 ### Añadido (Flow y panel de Hoy)
 - **Pestaña Flow** (nueva, abajo): las clases de martes, miércoles y jueves a las 9:00 (45 min,
   20 €) salen solas. Kat marca «Di» o «No di»; hora y precio se cambian por clase. Corte del 25

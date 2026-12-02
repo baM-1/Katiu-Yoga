@@ -1,0 +1,10 @@
+{# Etiqueta ↑↓ frente al mismo tramo del mes anterior. Uso: {{ trend(t) }} o money=true. #}
+{% macro trend(t, money=false) -%}
+{%- set arrow = {"up": "↑", "down": "↓", "same": "="}[t.direction] -%}
+{%- set before = eur(t.before, decimals=false) if money else t.before -%}
+<span class="trend trend--{{ t.direction }}" title="Mismo tramo del mes anterior: {{ before }}">
+  <span aria-hidden="true">{{ arrow }}</span>
+  {%- if t.pct is not none %} {{ t.pct | abs }} %{% else %} antes {{ before }}{% endif %}
+  <span class="visually-hidden">frente al mes anterior ({{ before }})</span>
+</span>
+{%- endmacro %}

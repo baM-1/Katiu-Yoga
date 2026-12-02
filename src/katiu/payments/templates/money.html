@@ -1,22 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Dinero · Katiu Yoga{% endblock %}
 {% block content %}
-<header class="page-head"><div><p class="eyebrow">Cobros y deudas</p><h1>Dinero</h1></div></header>
-{% include "partials/divider.html" %}
+<header class="page-head"><div><p class="eyebrow">{{ month_name | capitalize }} · cobros y deudas</p><h1>Dinero</h1></div></header>
 {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
 {% if error %}<p class="notice notice--error" role="alert">{{ error }}</p>{% endif %}
 
-{% set o = overview %}
-{% if o.debtors %}
-<section class="card money-total">
-  <p class="eyebrow">Te deben</p>
-  <p class="balance balance--debt">{{ eur(o.total_cents, decimals=false) }}</p>
-  <p class="muted">{{ o.debtors | length }} alumno{{ "" if o.debtors | length == 1 else "s" }} · {{ o.unpaid_count }} clase{{ "" if o.unpaid_count == 1 else "s" }} sin pagar</p>
-</section>
+{% with m = money %}{% include "partials/money_pockets.html" %}{% endwith %}
 
-<section class="section">
-  <h2>Quién debe</h2>
-  <ul class="list mt-4" role="list">
+{% set o = overview %}
+<section class="section" id="particulares">
+  <div class="spread section-head">
+    <h2>Particulares · quién debe</h2>
+    {% if o.debtors %}<p class="eyebrow">{{ o.unpaid_count }} clase{{ "" if o.unpaid_count == 1 else "s" }}</p>{% endif %}
+  </div>
+{% if o.debtors %}
+  <ul class="list" role="list">
     {% for d in o.debtors %}
     {% set s = d.student %}
     <li class="debtor">
@@ -59,9 +57,57 @@
   <p class="muted mt-4">Sale aquí cualquiera que vino a una clase y aún la tiene en «€ Pendiente». Se cobra en efectivo; si fue por Bizum da igual: lo importante es que quede pagada.</p>
 </section>
 {% else %}
-<div class="empty">
-  <h2>Nadie te debe nada</h2>
-  <p>Cuentas limpias como una esterilla recién lavada. Cuando alguien venga y quede «€ Pendiente» al pasar lista, aparecerá aquí.</p>
-</div>
+  <p class="card muted">Ningún alumno te debe nada. Cuentas limpias como una esterilla recién lavada.</p>
+</section>
 {% endif %}
+
+<section class="section" id="flow">
+  <div class="spread section-head">
+    <h2>Flow · cortes</h2>
+    <a class="eyebrow" href="/flow">Ver clases →</a>
+  </div>
+  {% if cortes %}
+  <ul class="list" role="list">
+    {% for c in cortes %}
+    {% set key = "%04d-%02d" | format(c.period.year, c.period.month) %}
+    {% set running = c.period == current_period %}
+    <li class="debtor">
+      <details class="disclosure"{% if c.balance_cents > 0 and not running %} open{% endif %}>
+        <summary>
+          <span class="avatar avatar--flow" aria-hidden="true">{{ icon("wind") }}</span>
+          <span class="list-row__main"><b>{{ c.name | capitalize }} {{ c.period.year }}</b>
+            <span>{{ c.start.day }} {{ month_short(c.start) }} – {{ c.end.day }} {{ month_short(c.end) }} · {{ c.given }} clase{{ "" if c.given == 1 else "s" }}{% if running %} · en curso{% endif %}</span></span>
+          {% if c.is_paid %}<span class="pill pill--ok">{{ icon("check") }} Pagado</span>
+          {% else %}<b class="debtor__amount">{{ eur([c.balance_cents, 0] | max, decimals=false) }}</b>{% endif %}
+        </summary>
+        <div class="disclosure__body">
+          <dl class="kv">
+            <dt>{{ c.given }} × clases dadas</dt><dd>{{ eur(c.owed_cents, decimals=false) }}</dd>
+            {% for p in c.payments %}<dt>Pagó el {{ p.paid_on.day }} {{ month_short(p.paid_on) }}</dt><dd>− {{ eur(p.amount_cents, decimals=false) }}</dd>{% endfor %}
+            <dt><b>Falta</b></dt><dd><b>{{ eur([c.balance_cents, 0] | max, decimals=false) }}</b></dd>
+          </dl>
+          {% if c.balance_cents > 0 %}
+          <form class="price-form" method="post" action="/flow/pagos">
+            <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+            <input type="hidden" name="periodo" value="{{ key }}">
+            <input type="hidden" name="volver" value="/dinero">
+            <div class="form-row">
+              <div class="field"><label for="f-d-{{ key }}">Fecha</label>
+                <input class="input" id="f-d-{{ key }}" name="paid_on" type="date" required value="{{ today.isoformat() }}"></div>
+              <div class="field"><label for="f-a-{{ key }}">Cantidad (€)</label>
+                <input class="input" id="f-a-{{ key }}" name="amount" inputmode="decimal" required value="{{ amount_input(c.balance_cents) }}"></div>
+            </div>
+            <button class="btn btn--coral" type="submit">Flow me pagó {{ icon("chevron") }}</button>
+          </form>
+          {% endif %}
+          <a class="muted" href="/flow?periodo={{ key }}">Ver las clases de este corte →</a>
+        </div>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="card muted">Aún no hay clases de Flow dadas.</p>
+  {% endif %}
+</section>
 {% endblock %}
