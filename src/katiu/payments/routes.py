@@ -10,6 +10,8 @@ from katiu.core.money import format_eur
 from katiu.core.security import verify_csrf
 from katiu.core.templating import templates
 from katiu.core.web import CurrentUser, DbSession
+from katiu.dashboard import service as dashboard
+from katiu.flow import service as flow
 from katiu.payments import service
 from katiu.payments.models import PaymentMethod
 
@@ -19,6 +21,7 @@ write = APIRouter(prefix="/dinero", dependencies=[Depends(verify_csrf)])
 MESSAGES = {
     "cobrada": "¡Cobrada! Una deuda menos, un chakra más alineado.",
     "todo": "¡Todo cobrado! Cuentas en equilibrio, como un buen árbol (vrksasana).",
+    "flow": "¡Pago de Flow apuntado! Prana en la cuenta.",
 }
 
 
@@ -43,12 +46,20 @@ def _page(
     error: str | None = None,
     status: int = 200,
 ) -> Response:
+    today = clock.today()
+    flow.generate(db, today)
+    flow.settle(db, clock.now())
     return templates.TemplateResponse(
         request,
         "money.html",
         {
             "section": "dinero",
             "overview": service.money_overview(db),
+            "money": dashboard.money(db, today),
+            "month_name": flow.MONTHS[today.month - 1],
+            "cortes": flow.history(db, today),
+            "current_period": flow.period_of(today),
+            "today": today,
             "reminder_text": reminder_text,
             "message": message,
             "error": error,

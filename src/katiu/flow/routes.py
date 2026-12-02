@@ -24,7 +24,7 @@ MESSAGES = {
 }
 
 # Solo se puede volver a pantallas propias (nada de redirecciones a webs ajenas).
-SAFE_RETURNS = {"/", "/flow"}
+SAFE_RETURNS = {"/", "/flow", "/dinero"}
 
 
 def _key(period: date) -> str:
@@ -76,6 +76,8 @@ def flow(
 def _back(volver: str, period: date | None, anchor: str = "", ok: str = "") -> RedirectResponse:
     if volver == "/":
         return RedirectResponse("/", status_code=303)
+    if volver == "/dinero":
+        return RedirectResponse("/dinero?ok=flow#flow", status_code=303)
     query = [f"periodo={_key(period)}"] if period else []
     if ok:
         query.append(f"ok={ok}")
@@ -125,6 +127,7 @@ def record_payment(
     periodo: Annotated[str, Form()],
     paid_on: Annotated[date, Form()],
     amount: Annotated[str, Form()],
+    volver: Annotated[str, Form()] = "/flow",
 ) -> Response:
     period = service.parse_period(periodo) or service.period_of(clock.today())
     try:
@@ -132,7 +135,7 @@ def record_payment(
     except (service.FlowError, ValueError) as exc:
         msg = str(exc) if isinstance(exc, service.FlowError) else "Esa cantidad no es válida."
         return _page(request, db, period, error=msg, status=422)
-    return _back("/flow", period, "corte", "pago")
+    return _back("/dinero" if volver == "/dinero" else "/flow", period, "corte", "pago")
 
 
 @write.post("/pagos/{payment_id}/borrar")

@@ -277,3 +277,19 @@ def test_dinero_por_fuente_cobre_me_deben_si_cobro_todo(
     assert m.flow.collected.now == nov.owed_cents - 4000
     assert m.flow.owed == 4000 + 8000  # lo que falta de noviembre + lo dado en diciembre
     assert m.flow.total == m.flow.collected.now + 12000
+
+
+def test_dinero_muestra_bloques_y_cortes_de_flow(logged: TestClient, fixed_today: date) -> None:
+    logged.get("/flow")  # crea las clases; las del 25 nov al 1 dic ya terminaron
+    page = logged.get("/dinero")
+    assert page.status_code == 200
+    assert "Si cobro todo" in page.text and "Flow · cortes" in page.text
+    assert "Diciembre 2026" in page.text and "60 €" in page.text  # 3 clases dadas
+
+    res = logged.post(
+        "/flow/pagos",
+        data={"periodo": "2026-12", "paid_on": "2026-12-02", "amount": "60", "volver": "/dinero"},
+        follow_redirects=False,
+    )
+    assert res.headers["location"].startswith("/dinero")
+    assert "Pagado" in logged.get("/dinero").text
