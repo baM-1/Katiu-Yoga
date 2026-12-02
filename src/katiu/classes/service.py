@@ -315,3 +315,14 @@ def active_slots(session: Session) -> list[tuple[ScheduleSlot, Plan]]:
         .order_by(col(ScheduleSlot.weekday), col(ScheduleSlot.start_time))
     ).all()
     return [(s, p) for s, p in rows]
+
+
+def confirm_class(session: Session, class_id: int) -> ClassSession:
+    """«Confirmo» desde Hoy: Kat confirma que esa clase va. No cambia cobros ni asistencias."""
+    cls = _get_session(session, class_id)
+    if cls.cancelled:
+        raise ClassError("Esa clase está cancelada.")
+    cls.confirmed = True
+    session.add(cls)
+    session.commit()
+    return cls

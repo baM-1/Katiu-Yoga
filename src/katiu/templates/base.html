@@ -31,6 +31,7 @@
   {% set section = section | default("") %}
   <nav class="tabbar" aria-label="Navegación principal">
     <a href="/" {% if section == "hoy" %}aria-current="page"{% endif %}>{{ icon("sun") }}Hoy</a>
+    <a href="/flow" {% if section == "flow" %}aria-current="page"{% endif %}>{{ icon("wind") }}Flow</a>
     <a href="/alumnos" {% if section == "alumnos" %}aria-current="page"{% endif %}>{{ icon("users") }}Alumnos</a>
     <a href="/dinero" {% if section == "dinero" %}aria-current="page"{% endif %}>{{ icon("wallet") }}Dinero</a>
     <a href="/mas" {% if section == "mas" %}aria-current="page"{% endif %}>{{ icon("more") }}Más</a>

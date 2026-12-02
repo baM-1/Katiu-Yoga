@@ -47,6 +47,21 @@
   --bar-text: #FFFFFF;
   --bar-num: var(--sol);
   --logo: var(--oceano);
+  /* Refresco 2026-12 (referencias de Lalo): bloque oscuro con curvas de nivel, números
+     grandes en coral, botones píldora coral y baldosas menta / crema. */
+  --hero-bg: var(--oceano-profundo);
+  --hero-text: #F6EFE2;          /* crema · 14.6:1 sobre océano profundo */
+  --hero-muted: #A9C6CC;         /* 8.2:1 */
+  --hero-num: var(--coral);      /* números grandes · 7.4:1 */
+  --cta-bg: var(--coral);        /* botón principal del panel */
+  --cta-text: var(--oceano-profundo); /* 7.4:1 */
+  --tile-bg: var(--surface);
+  --tile-mint: var(--espuma-tinte);
+  --tile-coral: var(--coral-tinte);
+  --tile-sun: var(--sol-tinte);
+  --nav-bg: var(--oceano-profundo);
+  --nav-text: #A9C6CC;
+  --nav-active: var(--coral);
 
   /* --- Tipografía --- */
   --font-display: "Newsreader", "Abril Text", Georgia, serif;
@@ -64,7 +79,8 @@
   --space-4: 1rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
-  --nav-h: 68px;
+  --nav-h: 64px;
+  --nav-gap: 12px;      /* la barra flota separada del borde */
   --shadow: 0 1px 2px rgb(12 39 52 / .06), 0 4px 16px rgb(12 39 52 / .06);
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
@@ -92,6 +108,12 @@
     --avatar-ink: #FF9C7A;
     --bar-bg: #071822;
     --logo: #EAF4F4;
+    --hero-bg: #071822;
+    --tile-bg: var(--surface);
+    --tile-mint: #1E4A45;
+    --tile-coral: #4A2F2A;
+    --tile-sun: #3F3A22;
+    --nav-bg: #071822;
     --shadow: none;
   }
 }

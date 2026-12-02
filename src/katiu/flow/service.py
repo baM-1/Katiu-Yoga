@@ -1,0 +1,265 @@
+"""Reglas de Flow: clases automáticas, periodos de corte (del 25 al 24) y pagos del recinto.
+
+Cómo funciona el corte: el periodo va del día 25 de un mes al 24 del siguiente, y se llama
+como el mes en que TERMINA. Del 25 de noviembre al 24 de diciembre es "diciembre".
+El día 24 es el último que cuenta; el 25 ya empieza el periodo nuevo.
+
+Lo que Flow debe NO se guarda: se calcula (clases dadas x precio - pagos), igual que el saldo
+de los alumnos. Así nunca hay dos números que se contradigan.
+"""
+
+from dataclasses import dataclass
+from datetime import date, time, timedelta
+
+from sqlmodel import Session, col, func, select
+
+from katiu.flow.models import FlowClass, FlowPayment, FlowStatus
+
+# Valores del contrato. Se pueden cambiar clase a clase desde la pantalla Flow.
+PRICE_CENTS = 2000  # 20 €
+START = time(9, 0)
+DURATION_MIN = 45
+WEEKDAYS = (1, 2, 3)  # martes, miércoles y jueves (0 = lunes)
+CUTOFF_DAY = 25  # el día 25 empieza el periodo nuevo
+AHEAD_DAYS = 14  # como el horario: siempre dos semanas generadas por delante
+
+MONTHS = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]  # fmt: skip
+
+
+class FlowError(ValueError):
+    pass
+
+
+# --- Periodos ------------------------------------------------------------------------------
+
+
+def _add_months(first: date, n: int) -> date:
+    index = first.year * 12 + first.month - 1 + n
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def period_of(day: date) -> date:
+    """El periodo al que pertenece un día, como el día 1 del mes en que termina.
+    24 dic → diciembre · 25 dic → enero."""
+    first = day.replace(day=1)
+    return _add_months(first, 1) if day.day >= CUTOFF_DAY else first
+
+
+def period_bounds(period: date) -> tuple[date, date]:
+    """(primer día, último día) del periodo. diciembre 2026 → (25 nov 2026, 24 dic 2026)."""
+    start = _add_months(period, -1).replace(day=CUTOFF_DAY)
+    return start, period.replace(day=CUTOFF_DAY - 1)
+
+
+def previous_period(period: date) -> date:
+    return _add_months(period, -1)
+
+
+def next_period(period: date) -> date:
+    return _add_months(period, 1)
+
+
+def period_name(period: date) -> str:
+    return MONTHS[period.month - 1]
+
+
+def parse_period(text: str) -> date | None:
+    """ "2026-12" → date(2026, 12, 1). Cualquier otra cosa → None."""
+    try:
+        year, month = (int(x) for x in text.split("-"))
+        return date(year, month, 1)
+    except ValueError:
+        return None
+
+
+# --- Clases --------------------------------------------------------------------------------
+
+
+def generate(session: Session, today: date, *, ahead: int = AHEAD_DAYS) -> int:
+    """Crea las clases de Flow desde el inicio del periodo actual hasta `ahead` días por
+    delante. Idempotente: un día que ya tiene su clase (marcada o no) no se toca."""
+    start, _ = period_bounds(period_of(today))
+    end = today + timedelta(days=ahead)
+    existing = set(
+        session.exec(
+            select(col(FlowClass.date)).where(
+                col(FlowClass.date) >= start, col(FlowClass.date) <= end
+            )
+        ).all()
+    )
+    created = 0
+    day = start
+    while day <= end:
+        if day.weekday() in WEEKDAYS and day not in existing:
+            session.add(
+                FlowClass(
+                    date=day, start_time=START, duration_min=DURATION_MIN, price_cents=PRICE_CENTS
+                )
+            )
+            created += 1
+        day += timedelta(days=1)
+    if created:
+        session.commit()
+    return created
+
+
+def get_class(session: Session, class_id: int) -> FlowClass:
+    cls = session.get(FlowClass, class_id)
+    if cls is None:
+        raise FlowError("Esa clase de Flow no existe.")
+    return cls
+
+
+def set_status(session: Session, class_id: int, status: FlowStatus) -> FlowClass:
+    cls = get_class(session, class_id)
+    cls.status = status
+    session.add(cls)
+    session.commit()
+    return cls
+
+
+def edit_class(session: Session, class_id: int, start: time, price_cents: int) -> FlowClass:
+    """Cambia la hora o el precio de UNA clase (las demás siguen con el valor del contrato)."""
+    if price_cents <= 0:
+        raise FlowError("El precio tiene que ser mayor que 0.")
+    cls = get_class(session, class_id)
+    cls.start_time, cls.price_cents = start, price_cents
+    session.add(cls)
+    session.commit()
+    return cls
+
+
+def classes_between(session: Session, start: date, end: date) -> list[FlowClass]:
+    return list(
+        session.exec(
+            select(FlowClass)
+            .where(col(FlowClass.date) >= start, col(FlowClass.date) <= end)
+            .order_by(col(FlowClass.date))
+        ).all()
+    )
+
+
+def upcoming(session: Session, today: date, limit: int = 3) -> list[FlowClass]:
+    """Próximas clases (hoy incluido) que no estén marcadas como "no di"."""
+    return list(
+        session.exec(
+            select(FlowClass)
+            .where(col(FlowClass.date) >= today, FlowClass.status != FlowStatus.SKIPPED)
+            .order_by(col(FlowClass.date))
+            .limit(limit)
+        ).all()
+    )
+
+
+def given_totals(session: Session, start: date, end: date) -> tuple[int, int]:
+    """(clases dadas, euros en céntimos) entre dos fechas, ambas incluidas."""
+    count, cents = session.exec(
+        select(func.count(), func.coalesce(func.sum(FlowClass.price_cents), 0)).where(
+            col(FlowClass.date) >= start,
+            col(FlowClass.date) <= end,
+            FlowClass.status == FlowStatus.GIVEN,
+        )
+    ).one()
+    return int(count), int(cents)
+
+
+# --- Corte y pagos -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PeriodSummary:
+    period: date
+    start: date
+    end: date
+    classes: list[FlowClass]
+    given: int
+    skipped: int
+    pending: int  # sin marcar
+    owed_cents: int  # lo que Flow debe por las clases dadas
+    paid_cents: int
+    payments: list[FlowPayment]
+
+    @property
+    def name(self) -> str:
+        return period_name(self.period)
+
+    @property
+    def balance_cents(self) -> int:
+        """Lo que falta por cobrar (negativo = pagaron de más)."""
+        return self.owed_cents - self.paid_cents
+
+    def unmarked_until(self, today: date) -> int:
+        """Clases ya pasadas (o de hoy) que siguen sin marcar: las que Kat tiene que revisar."""
+        return sum(c.status == FlowStatus.PENDING and c.date <= today for c in self.classes)
+
+    @property
+    def is_paid(self) -> bool:
+        return self.owed_cents > 0 and self.balance_cents <= 0
+
+
+def summary(session: Session, period: date) -> PeriodSummary:
+    start, end = period_bounds(period)
+    classes = classes_between(session, start, end)
+    payments = list(
+        session.exec(
+            select(FlowPayment)
+            .where(FlowPayment.period == period)
+            .order_by(col(FlowPayment.paid_on))
+        ).all()
+    )
+    given = [c for c in classes if c.status == FlowStatus.GIVEN]
+    return PeriodSummary(
+        period=period,
+        start=start,
+        end=end,
+        classes=classes,
+        given=len(given),
+        skipped=sum(c.status == FlowStatus.SKIPPED for c in classes),
+        pending=sum(c.status == FlowStatus.PENDING for c in classes),
+        owed_cents=sum(c.price_cents for c in given),
+        paid_cents=sum(p.amount_cents for p in payments),
+        payments=payments,
+    )
+
+
+def history(session: Session, today: date, months: int = 6) -> list[PeriodSummary]:
+    """Los últimos periodos con clases dadas o pagos, del más reciente al más antiguo."""
+    out: list[PeriodSummary] = []
+    period = period_of(today)
+    for _ in range(months):
+        s = summary(session, period)
+        if s.given or s.payments:
+            out.append(s)
+        period = previous_period(period)
+    return out
+
+
+def pending_cents(session: Session, today: date, months: int = 12) -> int:
+    """Lo que Flow aún debe de cortes YA CERRADOS. El corte en curso no cuenta: se cobra al
+    cerrar (el día 25)."""
+    current = period_of(today)
+    return sum(
+        max(s.balance_cents, 0) for s in history(session, today, months) if s.period != current
+    )
+
+
+def record_payment(session: Session, period: date, paid_on: date, amount_cents: int) -> FlowPayment:
+    if amount_cents <= 0:
+        raise FlowError("La cantidad tiene que ser mayor que 0.")
+    payment = FlowPayment(period=period, paid_on=paid_on, amount_cents=amount_cents)
+    session.add(payment)
+    session.commit()
+    session.refresh(payment)
+    return payment
+
+
+def delete_payment(session: Session, payment_id: int) -> FlowPayment:
+    payment = session.get(FlowPayment, payment_id)
+    if payment is None:
+        raise FlowError("Ese pago no existe.")
+    session.delete(payment)
+    session.commit()
+    return payment

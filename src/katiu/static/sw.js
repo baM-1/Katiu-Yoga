@@ -4,11 +4,11 @@
 // - Páginas: "network first" → siempre datos frescos; sin red, la última versión vista o un aviso.
 // - Nunca se cachean POST (marcar asistencia, cobrar): eso tiene que llegar al servidor.
 // Cambiar VERSION fuerza a todos los móviles a tirar la caché vieja de golpe.
-const VERSION = "katiu-v2";
+const VERSION = "katiu-v3";
 const STATIC = [
   "/static/css/tokens.css", "/static/css/base.css", "/static/css/components.css",
   "/static/css/utilities.css", "/static/js/htmx.min.js", "/static/js/app.js",
-  "/static/img/logo-katiu-yoga.svg", "/static/icons/icon-192.png",
+  "/static/img/logo-katiu-yoga.svg", "/static/img/contornos.svg", "/static/icons/icon-192.png",
 ];
 
 self.addEventListener("install", (event) => {

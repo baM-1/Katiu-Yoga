@@ -25,6 +25,7 @@ MODULES = [
     "students",
     "payments",
     "dashboard",
+    "flow",
     "settings",
     "admin",
 ]
@@ -42,6 +43,11 @@ def human_date(d: date, *, weekday: bool = True) -> str:
     return f"{WEEKDAYS[d.weekday()]} {text}" if weekday else text
 
 
+def month_short(d: date) -> str:
+    """date(2026, 11, 25) → "nov"."""
+    return MONTHS[d.month - 1][:3]
+
+
 def month_year(d: date) -> str:
     """date(2025, 12, 16) → "diciembre 2025"."""
     return f"{MONTHS[d.month - 1]} {d.year}"
@@ -56,6 +62,7 @@ templates.env.globals["eur"] = format_eur
 templates.env.globals["amount_input"] = format_amount_input
 templates.env.globals["human_date"] = human_date
 templates.env.globals["month_year"] = month_year
+templates.env.globals["month_short"] = month_short
 templates.env.globals["is_dev"] = get_settings().is_dev
 templates.env.globals["csrf"] = csrf_token
 templates.env.globals["initials"] = initials

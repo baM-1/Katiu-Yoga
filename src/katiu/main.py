@@ -13,10 +13,13 @@ from katiu.admin.routes import write as admin_write
 from katiu.attendance.routes import router as attendance_router
 from katiu.attendance.routes import write as attendance_write
 from katiu.classes.routes import router as classes_router
+from katiu.classes.routes import write as classes_write
 from katiu.core.config import get_settings
 from katiu.core.security import security_headers_middleware
 from katiu.core.templating import templates
 from katiu.core.web import LoginRequiredError, is_htmx
+from katiu.flow.routes import router as flow_router
+from katiu.flow.routes import write as flow_write
 from katiu.payments.routes import router as payments_router
 from katiu.payments.routes import write as payments_write
 from katiu.settings.routes import router as settings_router
@@ -56,6 +59,9 @@ def create_app() -> FastAPI:
     for router in (
         accounts_router,
         classes_router,
+        classes_write,
+        flow_router,
+        flow_write,
         attendance_router,
         attendance_write,
         students_router,
