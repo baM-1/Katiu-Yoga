@@ -47,7 +47,8 @@ def _today_page(
     now = clock.now()
     todays, upcoming = service.today_cards(db, now.date())
     flow.generate(db, now.date())
-    flow.settle(db, now)
+    forgotten = service.without_roll_call(db, now)
+    flow_to_mark = flow.to_mark(db, now)
     private = dashboard.upcoming_private(db, now)
     flows = dashboard.upcoming_flow(db, now)
     hero = dashboard.next_class(private, flows)
@@ -68,9 +69,23 @@ def _today_page(
             "stats": dashboard.month_stats(db, now.date()),
             "error": error,
             "plans": service.bookable_plans(db),
+            "forgotten": forgotten,
+            "flow_price": flow.contract_price(db),
+            "flow_to_mark": flow_to_mark,
+            "flow_key": lambda d: f"{flow.period_of(d):%Y-%m}",
             "form": form or {},
         },
         status_code=status,
+    )
+
+
+@router.get("/clases-pasadas", response_class=HTMLResponse)
+def past_classes(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    """Clases particulares ya dadas (últimos 60 días): para apuntar a posteriori quién vino."""
+    return templates.TemplateResponse(
+        request,
+        "past.html",
+        {"section": "hoy", "cards": service.past_cards(db, clock.now()), "today": clock.today()},
     )
 
 
@@ -112,7 +127,7 @@ def new_class(
                 day,
                 start_time,
                 minutes or flow.DURATION_MIN,
-                flow.PRICE_CENTS if cents is None else cents,
+                cents,
             )
             periodo = f"{flow.period_of(fc.date):%Y-%m}"
             return RedirectResponse(f"/flow?periodo={periodo}#c-{fc.id}", status_code=303)

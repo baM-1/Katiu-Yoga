@@ -10,9 +10,11 @@ from katiu.classes.models import ClassSession, Plan, ScheduleSlot
 from katiu.flow.models import FlowClass, FlowPayment
 from katiu.payments.models import PackPurchase, Payment
 from katiu.reminders.models import ReminderLog
+from katiu.settings.models import AppSetting
 from katiu.students.models import Student
 
 __all__ = [
+    "AppSetting",
     "Attendance",
     "AuditEvent",
     "ClassSession",

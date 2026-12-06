@@ -13,10 +13,11 @@ from katiu.classes import service as classes
 from katiu.classes import tariffs
 from katiu.classes.models import Modality, PlanFormat
 from katiu.core import clock
-from katiu.core.money import format_eur
+from katiu.core.money import format_eur, to_cents
 from katiu.core.security import verify_csrf
 from katiu.core.templating import templates
 from katiu.core.web import CurrentUser, DbSession
+from katiu.flow import service as flow
 
 router = APIRouter()
 write = APIRouter(dependencies=[Depends(verify_csrf)])
@@ -147,6 +148,7 @@ def _tariffs_page(
         {
             "section": "mas",
             "rows": tariffs.tariff_list(db),
+            "flow_price": flow.contract_price(db),
             "message": message,
             "error": error,
             "form": form,
@@ -162,6 +164,7 @@ def tariff_list(request: Request, db: DbSession, user: CurrentUser, ok: str = ""
         "nueva": "¡Tarifa creada! Ya la puedes asignar en la ficha de cada alumno.",
         "guardada": "Tarifa guardada. El precio nuevo vale para lo que marques desde ahora.",
         "archivada": "Tarifa archivada. Namasté y hasta luego.",
+        "flow": "Precio de Flow guardado. Vale para las próximas clases sin marcar.",
     }
     return _tariffs_page(request, db, message=messages.get(ok))
 
@@ -184,6 +187,23 @@ def tariff_create(
     detail = format_eur(plan.price_cents, decimals=False)
     audit.record(db, user.id, AuditAction.PLAN_CREATED, AuditTarget.PLAN, plan.id, detail)
     return RedirectResponse("/ajustes/tarifas?ok=nueva", status_code=303)
+
+
+@write.post("/ajustes/tarifas/flow", response_class=HTMLResponse)
+def flow_price_update(
+    request: Request, db: DbSession, user: CurrentUser, price: Annotated[str, Form()]
+) -> Response:
+    """Lo que paga Flow por clase. Va antes que /{plan_id}: «flow» no es un número."""
+    before = flow.contract_price(db)
+    try:
+        flow.set_contract_price(db, to_cents(price), clock.today())
+    except (flow.FlowError, ValueError) as exc:
+        msg = str(exc) if isinstance(exc, flow.FlowError) else "Ese precio no es válido."
+        return _tariffs_page(request, db, error=msg, status=422)
+    after = flow.contract_price(db)
+    detail = f"Flow {format_eur(before, decimals=False)} → {format_eur(after, decimals=False)}"
+    audit.record(db, user.id, AuditAction.PLAN_UPDATED, AuditTarget.PLAN, None, detail)
+    return RedirectResponse("/ajustes/tarifas?ok=flow", status_code=303)
 
 
 @write.post("/ajustes/tarifas/{plan_id}", response_class=HTMLResponse)

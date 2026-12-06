@@ -186,19 +186,68 @@ def test_css_y_js_llevan_version_para_no_usar_cache_vieja(logged: TestClient) ->
     assert "css/components.css?v=" in html and "js/app.js?v=" in html
 
 
-def test_las_clases_que_ya_terminaron_cuentan_solas_como_dadas(session: Session) -> None:
+def _mark_given_until(session: Session, day: date) -> None:
+    """Kat marca «Di» en todas las clases del contrato hasta `day` (incluido)."""
+    for c in session.exec(select(FlowClass).where(col(FlowClass.date) <= day)).all():
+        flow.set_status(session, c.id or 0, FlowStatus.GIVEN)
+
+
+def test_nada_se_marca_solo_las_pasadas_quedan_por_marcar(session: Session) -> None:
+    """Kat pidió (6 dic) que nada cuente como dado sin que ella lo diga."""
     flow.generate(session, TODAY, ahead=0)
-    # Mié 2 dic a las 9:30: la de hoy (9:00-9:45) aún no ha terminado.
-    assert flow.settle(session, datetime(2026, 12, 2, 9, 30)) == 3
-    assert flow.settle(session, datetime(2026, 12, 2, 9, 45)) == 1
     s = flow.summary(session, date(2026, 12, 1))
-    assert (s.given, s.owed_cents) == (4, 8000)  # del 25 nov al 2 dic: 4 clases = 80 €
-    # Una marcada «No di» no se vuelve a dar por dada.
+    assert (s.given, s.owed_cents) == (0, 0)
+    # Mié 2 dic a las 9:30: la de hoy (9:00-9:45) aún no ha terminado → 3 por marcar.
+    assert len(flow.to_mark(session, datetime(2026, 12, 2, 9, 30))) == 3
+    assert len(flow.to_mark(session, datetime(2026, 12, 2, 9, 45))) == 4
     first = s.classes[0]
-    flow.set_status(session, first.id or 0, FlowStatus.SKIPPED)
-    flow.settle(session, datetime(2026, 12, 3, 12, 0))
-    session.refresh(first)
-    assert first.status == FlowStatus.SKIPPED
+    flow.set_status(session, first.id or 0, FlowStatus.GIVEN)
+    assert flow.summary(session, date(2026, 12, 1)).owed_cents == 2000
+    assert len(flow.to_mark(session, datetime(2026, 12, 2, 9, 45))) == 3
+
+
+def test_precio_de_flow_editable_solo_hacia_adelante(
+    logged: TestClient, session: Session, fixed_today: date
+) -> None:
+    assert "Flow · clase del contrato" in logged.get("/ajustes/tarifas").text
+    logged.get("/flow")
+    past = session.exec(select(FlowClass).where(FlowClass.date == date(2026, 11, 26))).one()
+    flow.set_status(session, past.id or 0, FlowStatus.GIVEN)
+    res = logged.post("/ajustes/tarifas/flow", data={"price": "22"}, follow_redirects=False)
+    assert res.status_code == 303
+    assert flow.contract_price(session) == 2200
+    session.expire_all()
+    future = session.exec(select(FlowClass).where(FlowClass.date == date(2026, 12, 3))).one()
+    assert future.price_cents == 2200
+    assert session.get(FlowClass, past.id).price_cents == 2000  # lo ya marcado no cambia
+    # Las nuevas que se generen y las extra sin precio usan el nuevo.
+    extra = flow.create_extra(session, date(2026, 12, 5), time(18, 0))
+    assert extra.price_cents == 2200
+    assert logged.post("/ajustes/tarifas/flow", data={"price": "x"}).status_code == 422
+
+
+def test_clase_extra_desde_la_pestana_flow_y_borrarla(
+    logged: TestClient, session: Session, fixed_today: date
+) -> None:
+    res = logged.post(
+        "/flow/clases/nueva",
+        data={"day": "2026-12-06", "start_time": "11:30", "duration_min": "60"},
+        follow_redirects=False,
+    )
+    assert res.status_code == 303 and "ok=nueva" in res.headers["location"]
+    extra = session.exec(select(FlowClass).where(col(FlowClass.extra))).one()
+    assert (extra.price_cents, extra.duration_min, extra.status) == (2000, 60, FlowStatus.PENDING)
+    assert "Extra" in logged.get("/flow").text
+    dup = logged.post("/flow/clases/nueva", data={"day": "2026-12-06", "start_time": "11:30"})
+    assert dup.status_code == 422 and "Ya hay una clase de Flow" in dup.text
+    # Las del contrato no se borran; las extra sí.
+    contract = session.exec(select(FlowClass).where(col(FlowClass.extra).is_(False))).first()
+    assert contract is not None
+    assert logged.post(f"/flow/clases/{contract.id}/borrar").status_code == 422
+    res = logged.post(f"/flow/clases/{extra.id}/borrar", follow_redirects=False)
+    assert res.status_code == 303
+    session.expire_all()
+    assert session.exec(select(FlowClass).where(col(FlowClass.extra))).first() is None
 
 
 def test_nueva_clase_esporadica_de_flow_con_su_precio(
@@ -267,7 +316,7 @@ def test_dinero_por_fuente_cobre_me_deben_si_cobro_todo(
     # Flow: noviembre pagado menos 40 € (pagado el 1 dic); diciembre: 4 clases dadas = 80 €.
     flow.generate(session, date(2026, 11, 20), ahead=0)
     flow.generate(session, TODAY)
-    flow.settle(session, datetime(2026, 12, 2, 12, 0))
+    _mark_given_until(session, TODAY)
     nov = flow.summary(session, date(2026, 11, 1))
     flow.record_payment(session, date(2026, 11, 1), date(2026, 12, 1), nov.owed_cents - 4000)
 
@@ -279,8 +328,11 @@ def test_dinero_por_fuente_cobre_me_deben_si_cobro_todo(
     assert m.flow.total == m.flow.collected.now + 12000
 
 
-def test_dinero_muestra_bloques_y_cortes_de_flow(logged: TestClient, fixed_today: date) -> None:
-    logged.get("/flow")  # crea las clases; las del 25 nov al 1 dic ya terminaron
+def test_dinero_muestra_bloques_y_cortes_de_flow(
+    logged: TestClient, session: Session, fixed_today: date
+) -> None:
+    logged.get("/flow")  # crea las clases
+    _mark_given_until(session, date(2026, 12, 1))  # Kat marca «Di» del 25 nov al 1 dic
     page = logged.get("/dinero")
     assert page.status_code == 200
     assert "Si cobro todo" in page.text and "Flow · cortes" in page.text
@@ -293,3 +345,27 @@ def test_dinero_muestra_bloques_y_cortes_de_flow(logged: TestClient, fixed_today
     )
     assert res.headers["location"].startswith("/dinero")
     assert "Pagado" in logged.get("/dinero").text
+
+
+def test_clases_pasadas_sin_lista_salen_en_hoy_y_se_pueden_abrir(
+    logged: TestClient,
+    session: Session,
+    group_plan: Plan,
+    students: list[Student],
+    fixed_today: date,
+) -> None:
+    """Si a Kat se le olvidó pasar lista, la clase sale en «Por apuntar» y en Clases pasadas,
+    y puede marcar a quien vino y lo que le deben."""
+    from katiu.classes import service as classes
+
+    cls = classes.create_extra_class(session, date(2026, 11, 28), time(10, 0), group_plan.id or 0)
+    home = logged.get("/").text
+    assert "Por apuntar" in home and f"/clases/{cls.id}" in home
+    assert "¿la diste?" in home  # y las de Flow ya pasadas, por marcar
+    past = logged.get("/clases-pasadas")
+    assert past.status_code == 200 and "Sin lista" in past.text
+    roll = logged.get(f"/clases/{cls.id}").text
+    assert "Clase ya pasada" in roll and 'href="/clases-pasadas"' in roll
+    res = logged.post(f"/clases/{cls.id}/alumnos/{students[0].id}/asistencia")
+    assert res.status_code == 200
+    assert f"/clases/{cls.id}" not in logged.get("/").text.split("Clases de hoy")[0]

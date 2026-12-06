@@ -21,6 +21,8 @@ MESSAGES = {
     "pago": "¡Pago apuntado! Flow y tú, en perfecto equilibrio (tadasana).",
     "borrado": "Pago borrado.",
     "editada": "Clase cambiada. Solo esa; las demás siguen igual.",
+    "nueva": "Clase extra de Flow creada. Cuando la des, toca «Di» y entra en el corte.",
+    "quitada": "Clase extra borrada.",
 }
 
 # Solo se puede volver a pantallas propias (nada de redirecciones a webs ajenas).
@@ -38,11 +40,11 @@ def _page(
     *,
     message: str | None = None,
     error: str | None = None,
+    form: dict[str, str] | None = None,
     status: int = 200,
 ) -> Response:
     today = clock.today()
     service.generate(db, today)
-    service.settle(db, clock.now())
     current = service.period_of(today)
     return templates.TemplateResponse(
         request,
@@ -59,6 +61,8 @@ def _page(
             "period_name": service.period_name,
             "message": message,
             "error": error,
+            "form": form or {},
+            "contract_price": service.contract_price(db),
             "Status": FlowStatus,
         },
         status_code=status,
@@ -83,6 +87,43 @@ def _back(volver: str, period: date | None, anchor: str = "", ok: str = "") -> R
         query.append(f"ok={ok}")
     url = "/flow" + ("?" + "&".join(query) if query else "") + (f"#{anchor}" if anchor else "")
     return RedirectResponse(url, status_code=303)
+
+
+@write.post("/clases/nueva")
+def new_class(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    day: Annotated[date, Form()],
+    start_time: Annotated[time, Form()],
+    duration_min: Annotated[str, Form()] = "",
+    price: Annotated[str, Form()] = "",
+) -> Response:
+    """Clase extra de Flow (cubrir otro día u otra hora), creada desde la propia pestaña Flow."""
+    form = {"day": day.isoformat(), "start_time": f"{start_time:%H:%M}"}
+    form |= {"price": price, "duration_min": duration_min}
+    period = service.period_of(day)
+    try:
+        cents = to_cents(price) if price.strip() else None
+        minutes = int(duration_min) if duration_min.strip() else service.DURATION_MIN
+    except ValueError:
+        return _page(
+            request, db, period, error="Revisa el precio y los minutos.", form=form, status=422
+        )
+    try:
+        cls = service.create_extra(db, day, start_time, minutes, cents)
+    except service.FlowError as exc:
+        return _page(request, db, period, error=str(exc), form=form, status=422)
+    return _back("/flow", service.period_of(cls.date), f"c-{cls.id}", "nueva")
+
+
+@write.post("/clases/{class_id}/borrar")
+def delete_class(request: Request, db: DbSession, user: CurrentUser, class_id: int) -> Response:
+    try:
+        cls = service.delete_extra(db, class_id)
+    except service.FlowError as exc:
+        return _page(request, db, service.period_of(clock.today()), error=str(exc), status=422)
+    return _back("/flow", service.period_of(cls.date), "clases", "quitada")
 
 
 @write.post("/clases/{class_id}/estado")

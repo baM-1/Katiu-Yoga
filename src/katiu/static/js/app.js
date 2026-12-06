@@ -32,7 +32,28 @@ document.addEventListener("submit", (event) => {
   }
 });
 
-// 4) Service worker para que la app se pueda instalar y aguante mala cobertura.
+// 4) Volver a la app tras un buen rato fuera (el móvil la deja "congelada" en segundo plano):
+//    se recarga sola para no enseñar números viejos ni una pantalla a medio pintar. No recarga
+//    si hay un formulario abierto, para no perder lo que estabas escribiendo.
+const STALE_AFTER_MS = 20 * 60 * 1000;
+let hiddenAt = 0;
+
+function reloadIfStale() {
+  if (hiddenAt && Date.now() - hiddenAt > STALE_AFTER_MS && !document.querySelector("details[open] form")) {
+    window.location.reload();
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") hiddenAt = Date.now();
+  else reloadIfStale();
+});
+// Safari puede "resucitar" la página de su caché de atrás/adelante sin volver a pedirla.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) reloadIfStale();
+});
+
+// 5) Service worker para que la app se pueda instalar y aguante mala cobertura.
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
