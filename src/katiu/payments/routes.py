@@ -48,7 +48,6 @@ def _page(
 ) -> Response:
     today = clock.today()
     flow.generate(db, today)
-    flow.settle(db, clock.now())
     return templates.TemplateResponse(
         request,
         "money.html",

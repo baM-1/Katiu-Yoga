@@ -54,6 +54,7 @@ def _roll_call_page(
             "others": others,
             "totals": service.totals(db, class_id),
             "error": error,
+            "is_past": cls.date < clock.today(),
         },
         status_code=422 if error else 200,
     )

@@ -40,6 +40,29 @@
 </section>
 {% endif %}
 
+{% if forgotten or flow_to_mark %}
+<section class="section" aria-labelledby="por-apuntar">
+  <h2 id="por-apuntar">Por apuntar</h2>
+  <p class="muted">Nada se marca solo. Estas clases ya pasaron y les falta tu dato.</p>
+  <ul class="mini-list mt-4" role="list">
+    {% for c in forgotten %}
+    <li><a class="mini-row" href="/clases/{{ c.session.id }}">
+      <span class="mini-row__time">{{ c.session.start_time.strftime("%H:%M") }}</span>
+      <span class="mini-row__main"><b>{{ c.plan.name.split(" · ")[0] }}</b><span>{{ short_date(c.session.date) | capitalize }} · sin lista: ¿quién vino?</span></span>
+      {{ icon("chevron") }}
+    </a></li>
+    {% endfor %}
+    {% for c in flow_to_mark %}
+    <li><a class="mini-row mini-row--flow" href="/flow?periodo={{ flow_key(c.date) }}#c-{{ c.id }}">
+      <span class="mini-row__time">{{ c.start_time.strftime("%H:%M") }}</span>
+      <span class="mini-row__main"><b>Flow</b><span>{{ short_date(c.date) | capitalize }} · ¿la diste?</span></span>
+      {{ icon("chevron") }}
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if todays %}
 <section class="section">
   <h2>Clases de hoy</h2>
@@ -140,6 +163,8 @@
   {% endif %}
 </section>
 
+<p class="mt-6"><a class="btn btn--ghost btn--block" href="/clases-pasadas">{{ icon("calendar") }} Clases pasadas · apuntar a quien vino</a></p>
+
 {% if not has_schedule %}
 <div class="empty">
   <h2>Aún no hay horario</h2>
@@ -172,7 +197,7 @@
     </div>
     <div class="field"><label for="n-plan">Tipo de clase <small>(solo particulares)</small></label>
       <select class="input" id="n-plan" name="plan_id">{% for p in plans %}<option value="{{ p.id }}">{{ p.name.split(" · ")[0] }} · {{ eur(p.price_cents, decimals=false) }}</option>{% endfor %}</select></div>
-    <p class="muted">Sin precio: Flow a 20 € y particulares con la tarifa de cada alumno. Si pones un precio, vale para todos en esa clase.</p>
+    <p class="muted">Sin precio: Flow a {{ eur(flow_price, decimals=false) }} y particulares con la tarifa de cada alumno. Si pones un precio, vale para todos en esa clase.</p>
     <button class="btn btn--coral" type="submit">Crear clase {{ icon("chevron") }}</button>
   </form>
 </details>

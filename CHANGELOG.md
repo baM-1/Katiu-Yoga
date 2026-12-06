@@ -6,6 +6,20 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado (mejoras pedidas por Kat, 6 dic)
+- **Nada se marca solo.** Las clases de Flow ya no cuentan como dadas al pasar: Kat toca «Di»
+  o «No di». Las que ya pasaron y siguen sin marcar salen en Hoy → **Por apuntar**.
+- **Clase extra de Flow desde la pestaña Flow** (otro día u otra hora), con precio y minutos
+  opcionales. Las extra se pueden borrar; las del contrato no (para eso está «No di»).
+- **Clases pasadas** (Hoy → botón abajo, y «Por apuntar»): abrir una clase particular de los
+  últimos 60 días y marcar a quien vino y lo que pagó. Lo no pagado queda en «Me deben».
+- **Precio de Flow en Más → Tarifas**, editable. Cambia solo las clases futuras sin marcar.
+  Se guarda en la tabla nueva `app_settings` (migración `b2c3d4e5f6a7`).
+- **Pantalla en blanco al abrir en el móvil:** las fuentes ya no vienen de Google (bloqueaban
+  el pintado con mala cobertura); el service worker espera la red 8 s como mucho y si no,
+  enseña «Despertando la app…» y reintenta solo; al volver tras 20 min fuera, la app se
+  recarga sola si no hay un formulario abierto.
+
 ### Añadido (Dinero con desglose)
 - **Pestaña Dinero** arriba con los mismos bloques que Hoy (Particulares y Flow: Cobré · Me
   deben · Si cobro todo). Debajo: quién debe de los alumnos (como antes) y **Flow · cortes**,

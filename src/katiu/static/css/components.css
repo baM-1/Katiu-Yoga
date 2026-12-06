@@ -59,6 +59,7 @@ a.card:active { transform: scale(.99); }
 .class-card__go { color: var(--accent-ink); }
 .class-card--today { border: 2px solid var(--accent); }
 .class-card--cancelled { opacity: .6; }
+.class-card--todo { border-left: 4px solid var(--warn, var(--accent)); }
 .class-card--cancelled .class-card__time { text-decoration: line-through; }
 
 /* --- Avatar de iniciales --- */

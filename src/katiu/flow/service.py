@@ -1,4 +1,8 @@
-"""Reglas de Flow: clases automáticas, periodos de corte (del 25 al 24) y pagos del recinto.
+"""Reglas de Flow: clases del contrato, periodos de corte (del 25 al 24) y pagos del recinto.
+
+Las clases del contrato (mar/mié/jue) aparecen solas en la lista, pero NADA se marca solo:
+Kat toca «Di» o «No di» en cada una. Hasta entonces quedan «por marcar» y no cuentan para el
+corte (Kat lo pidió el 6 dic 2026: prefiere apuntarlo ella a que la app suponga).
 
 Cómo funciona el corte: el periodo va del día 25 de un mes al 24 del siguiente, y se llama
 como el mes en que TERMINA. Del 25 de noviembre al 24 de diciembre es "diciembre".
@@ -14,9 +18,12 @@ from datetime import date, datetime, time, timedelta
 from sqlmodel import Session, col, func, select
 
 from katiu.flow.models import FlowClass, FlowPayment, FlowStatus
+from katiu.settings import service as app_settings
 
-# Valores del contrato. Se pueden cambiar clase a clase desde la pantalla Flow.
-PRICE_CENTS = 2000  # 20 €
+# Valores del contrato. La hora y el precio se pueden cambiar clase a clase desde Flow, y el
+# precio del contrato desde Más → Tarifas (se guarda en `app_settings`).
+PRICE_CENTS = 2000  # 20 €: el precio por defecto si Kat no ha puesto otro
+PRICE_KEY = "flow.price_cents"
 START = time(9, 0)
 DURATION_MIN = 45
 WEEKDAYS = (1, 2, 3)  # martes, miércoles y jueves (0 = lunes)
@@ -75,6 +82,35 @@ def parse_period(text: str) -> date | None:
         return None
 
 
+# --- Precio del contrato -------------------------------------------------------------------
+
+
+def contract_price(session: Session) -> int:
+    """Lo que paga Flow por clase ahora mismo (20 € si nadie lo ha cambiado)."""
+    return app_settings.get_int(session, PRICE_KEY, PRICE_CENTS)
+
+
+def set_contract_price(session: Session, price_cents: int, today: date) -> int:
+    """Cambia el precio del contrato. Como con las tarifas, el pasado no se reescribe: solo
+    cambian las clases del contrato de hoy en adelante que siguen sin marcar. Devuelve cuántas
+    clases cambió."""
+    if not 0 < price_cents <= 99_900:
+        raise FlowError("El precio tiene que estar entre 1 y 999 €.")
+    app_settings.set_int(session, PRICE_KEY, price_cents)
+    future = session.exec(
+        select(FlowClass).where(
+            col(FlowClass.date) >= today,
+            FlowClass.status == FlowStatus.PENDING,
+            col(FlowClass.extra).is_(False),
+        )
+    ).all()
+    for cls in future:
+        cls.price_cents = price_cents
+        session.add(cls)
+    session.commit()
+    return len(future)
+
+
 # --- Clases --------------------------------------------------------------------------------
 
 
@@ -95,14 +131,13 @@ def generate(session: Session, today: date, *, ahead: int = AHEAD_DAYS) -> int:
             )
         ).all()
     )
+    price = contract_price(session)
     created = 0
     day = start
     while day <= end:
         if day.weekday() in WEEKDAYS and day not in existing:
             session.add(
-                FlowClass(
-                    date=day, start_time=START, duration_min=DURATION_MIN, price_cents=PRICE_CENTS
-                )
+                FlowClass(date=day, start_time=START, duration_min=DURATION_MIN, price_cents=price)
             )
             created += 1
         day += timedelta(days=1)
@@ -111,35 +146,17 @@ def generate(session: Session, today: date, *, ahead: int = AHEAD_DAYS) -> int:
     return created
 
 
-def settle(session: Session, now: datetime) -> int:
-    """Las clases ya terminadas que siguen sin marcar cuentan solas como dadas: Kat solo marca
-    las excepciones («No di»: festivo, no hubo clase). Devuelve cuántas marcó."""
-    naive = now.replace(tzinfo=None)
-    pending = session.exec(
-        select(FlowClass).where(
-            FlowClass.status == FlowStatus.PENDING, col(FlowClass.date) <= naive.date()
-        )
-    ).all()
-    done = 0
-    for cls in pending:
-        end = datetime.combine(cls.date, cls.start_time) + timedelta(minutes=cls.duration_min)
-        if end <= naive:
-            cls.status = FlowStatus.GIVEN
-            session.add(cls)
-            done += 1
-    if done:
-        session.commit()
-    return done
-
-
 def create_extra(
     session: Session,
     day: date,
     start: time,
     duration_min: int = DURATION_MIN,
-    price_cents: int = PRICE_CENTS,
+    price_cents: int | None = None,
 ) -> FlowClass:
-    """Una clase de Flow esporádica (otro día, otra hora u otro precio)."""
+    """Una clase de Flow esporádica (otro día, otra hora u otro precio). Sin precio, el del
+    contrato. Nace sin marcar, como todas: Kat dirá si la dio."""
+    if price_cents is None:
+        price_cents = contract_price(session)
     if price_cents <= 0:
         raise FlowError("El precio tiene que ser mayor que 0.")
     if duration_min < 15:
@@ -156,6 +173,37 @@ def create_extra(
     session.commit()
     session.refresh(cls)
     return cls
+
+
+def delete_extra(session: Session, class_id: int) -> FlowClass:
+    """Borra una clase esporádica creada por error. Las del contrato no se borran (volverían a
+    salir solas): para esas está «No di»."""
+    cls = get_class(session, class_id)
+    if not cls.extra:
+        raise FlowError("Las clases del contrato no se borran. Si no la diste, toca «No di».")
+    session.delete(cls)
+    session.commit()
+    return cls
+
+
+def to_mark(session: Session, now: datetime, days: int = 45) -> list[FlowClass]:
+    """Clases ya terminadas (de los últimos `days` días) que Kat aún no ha marcado."""
+    naive = now.replace(tzinfo=None)
+    rows = session.exec(
+        select(FlowClass)
+        .where(
+            FlowClass.status == FlowStatus.PENDING,
+            col(FlowClass.date) <= naive.date(),
+            col(FlowClass.date) >= naive.date() - timedelta(days=days),
+        )
+        .order_by(col(FlowClass.date), col(FlowClass.start_time))
+    ).all()
+    return [c for c in rows if _ended(c, naive)]
+
+
+def _ended(cls: FlowClass, naive_now: datetime) -> bool:
+    end = datetime.combine(cls.date, cls.start_time) + timedelta(minutes=cls.duration_min)
+    return end <= naive_now
 
 
 def get_class(session: Session, class_id: int) -> FlowClass:

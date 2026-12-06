@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Clases pasadas · Katiu Yoga{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <a href="/" class="back" aria-label="Volver a Hoy">{{ icon("back") }}</a>
+    <p class="eyebrow">Particulares · últimos 60 días</p>
+    <h1>Clases pasadas</h1>
+  </div>
+</header>
+<p class="muted">¿Se te olvidó pasar lista? Abre la clase, marca a quien vino y lo que te pagó. Lo que no marques como pagado queda en «Me deben».</p>
+
+{% if cards %}
+<div class="stack mt-4">
+  {% for card in cards %}
+  <a class="card class-card{% if not card.attendees %} class-card--todo{% endif %}" href="/clases/{{ card.session.id }}">
+    <span class="class-card__time">{{ card.session.start_time.strftime("%H:%M") }}</span>
+    <span>
+      <span class="class-card__title">{{ card.plan.name.split(" · ")[0] }}</span><br>
+      <span class="class-card__meta">{{ human_date(card.session.date) | capitalize }} ·
+        {% if card.attendees %}{{ card.attendees }} {{ "persona" if card.attendees == 1 else "personas" }} ✓{% else %}<b>Sin lista</b> · toca para apuntar{% endif %}</span>
+    </span>
+    <span class="class-card__go">{{ icon("chevron") }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<p class="card mt-4">No hay clases particulares en los últimos 60 días.</p>
+{% endif %}
+{% endblock %}

@@ -41,15 +41,37 @@
   <div class="tile{% if to_mark %} tile--sun{% endif %}"><span class="tile__label">Por marcar</span><b class="tile__num">{{ to_mark }}</b></div>
 </div>
 
-<section class="section">
+<section class="section" id="clases">
   <h2>Clases del periodo</h2>
-  <p class="muted">Al terminar, cada clase cuenta sola como dada. ¿Festivo o no hubo clase? Toca «No di» y no cuenta.</p>
+  <p class="muted">Nada se marca solo: cuando des una clase, toca «Di» y entra en el corte. ¿Festivo o no hubo clase? Toca «No di».</p>
+
+  {% set f = form %}
+  <details class="disclosure mt-4" id="nueva"{% if f %} open{% endif %}>
+    <summary>{{ icon("plus") }} Clase extra de Flow</summary>
+    <form class="disclosure__body" method="post" action="/flow/clases/nueva">
+      <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+      <p class="muted">¿Cubres otro día u otra hora? Apúntala aquí. Sale en la lista sin marcar, como las demás.</p>
+      <div class="form-row">
+        <div class="field"><label for="x-day">Fecha</label>
+          <input class="input" id="x-day" name="day" type="date" required value="{{ f.day or today.isoformat() }}"></div>
+        <div class="field"><label for="x-time">Hora</label>
+          <input class="input" id="x-time" name="start_time" type="time" required value="{{ f.start_time or '09:00' }}"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="x-price">Precio (€)</label>
+          <input class="input" id="x-price" name="price" inputmode="decimal" placeholder="{{ amount_input(contract_price) }}" value="{{ f.price or '' }}"></div>
+        <div class="field"><label for="x-min">Minutos</label>
+          <input class="input" id="x-min" name="duration_min" type="number" min="15" step="5" placeholder="45" value="{{ f.duration_min or '' }}"></div>
+      </div>
+      <button class="btn btn--coral" type="submit">Crear clase extra {{ icon("chevron") }}</button>
+    </form>
+  </details>
   {% if s.classes %}
   <ul class="flow-list mt-4" role="list">
     {% for c in s.classes %}
     <li class="flow-item flow-item--{{ c.status.value }}{% if c.date == today %} flow-item--today{% elif c.date > today %} flow-item--future{% endif %}" id="c-{{ c.id }}">
       <div class="flow-item__main">
-        <span class="flow-item__date">{{ short_date(c.date) | capitalize }}{% if c.date == today %} <span class="pill pill--tariff pill--ok">Hoy</span>{% endif %}</span>
+        <span class="flow-item__date">{{ short_date(c.date) | capitalize }}{% if c.date == today %} <span class="pill pill--tariff pill--ok">Hoy</span>{% endif %}{% if c.extra %} <span class="pill pill--tariff">Extra</span>{% endif %}{% if c.status == Status.PENDING and c.date < today %} <span class="pill pill--tariff pill--warn">Por marcar</span>{% endif %}</span>
         <span class="flow-item__meta">{{ c.start_time.strftime("%H:%M") }} · {{ c.duration_min }} min · {{ eur(c.price_cents, decimals=false) }}</span>
       </div>
       <div class="segmented" role="group" aria-label="¿Diste la clase del {{ short_date(c.date) }}?">
@@ -73,6 +95,12 @@
           </div>
           <button class="btn" type="submit">{{ icon("check") }} Guardar</button>
         </form>
+        {% if c.extra %}
+        <form method="post" action="/flow/clases/{{ c.id }}/borrar" data-confirm="¿Borrar la clase extra del {{ short_date(c.date) }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+          <button class="link-btn" type="submit">Borrar esta clase extra</button>
+        </form>
+        {% endif %}
       </details>
     </li>
     {% endfor %}

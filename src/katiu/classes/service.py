@@ -6,7 +6,7 @@ las extra (un taller, una clase privada puntual).
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlmodel import Session, col, func, select
 
@@ -103,6 +103,32 @@ def today_cards(session: Session, today: date) -> tuple[list[SessionCard], list[
         .limit(3)
     ).all()
     return _cards(session, todays), _cards(session, upcoming)
+
+
+def past_cards(session: Session, now: datetime, days: int = 60) -> list[SessionCard]:
+    """Clases particulares ya terminadas de los últimos `days` días, la más reciente primero.
+    Para poder abrir una clase pasada y apuntar a quien vino (y lo que debe) a posteriori."""
+    naive = now.replace(tzinfo=None)
+    rows = session.exec(
+        select(ClassSession)
+        .where(
+            col(ClassSession.date) <= naive.date(),
+            col(ClassSession.date) >= naive.date() - timedelta(days=days),
+            col(ClassSession.cancelled).is_(False),
+        )
+        .order_by(col(ClassSession.date).desc(), col(ClassSession.start_time).desc())
+    ).all()
+    ended = [
+        s
+        for s in rows
+        if datetime.combine(s.date, s.start_time) + timedelta(minutes=s.duration_min) <= naive
+    ]
+    return _cards(session, ended)
+
+
+def without_roll_call(session: Session, now: datetime, days: int = 30) -> list[SessionCard]:
+    """Clases ya dadas en las que no hay nadie apuntado: «¿se te olvidó pasar lista?»."""
+    return [c for c in past_cards(session, now, days) if c.attendees == 0]
 
 
 def create_extra_class(

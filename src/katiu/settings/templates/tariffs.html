@@ -46,6 +46,28 @@
 {% endfor %}
 
 <section class="section">
+  <h2>Flow</h2>
+  <ul class="list mt-4" role="list">
+    <li class="tariff">
+      <details class="disclosure">
+        <summary>
+          <span class="list-row__main"><b>Flow · clase del contrato</b>
+            <span>{{ eur(flow_price, decimals=false) }} · lo que te paga el recinto por clase</span></span>
+          {{ icon("edit") }}
+        </summary>
+        <form class="disclosure__body" method="post" action="/ajustes/tarifas/flow">
+          <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+          <div class="field"><label for="price-flow">Precio (€)</label>
+            <input class="input" id="price-flow" name="price" inputmode="decimal" required value="{{ amount_input(flow_price) }}"></div>
+          <p class="muted">Cambia las próximas clases de Flow que aún no hayas marcado. Las ya marcadas no se tocan.</p>
+          <button class="btn" type="submit">{{ icon("check") }} Guardar</button>
+        </form>
+      </details>
+    </li>
+  </ul>
+</section>
+
+<section class="section">
   <details class="disclosure"{% if form %} open{% endif %}>
     <summary>{{ icon("plus") }} Nueva tarifa</summary>
     <form class="disclosure__body" method="post" action="/ajustes/tarifas">
