@@ -2,6 +2,7 @@
 
 from datetime import date, time
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
@@ -83,3 +84,49 @@ def test_pantalla_dinero(
     res = logged.post(f"/dinero/alumnos/{ana.id}/cobrar-todo", follow_redirects=False)
     assert res.status_code == 303 and res.headers["location"] == "/dinero?ok=todo"
     assert "Ningún alumno te debe nada" in logged.get("/dinero?ok=todo").text
+
+
+def test_dinero_del_mes_no_mezcla_cobros_de_meses_anteriores(
+    logged: TestClient,
+    session: Session,
+    students: list[Student],
+    group_plan: Plan,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """El caso de Kat: 219 € cobrados en diciembre por clases de noviembre + 63 € de diciembre
+    sin pagar salían como «282 € de diciembre». Ahora diciembre son 63 €."""
+    from katiu.core import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 9))
+    ana, bea, carla, _ = students
+    nov = classes.create_extra_class(session, date(2026, 11, 27), time(9, 0), group_plan.id or 0)
+    dec = classes.create_extra_class(session, date(2026, 12, 4), time(9, 0), group_plan.id or 0)
+    for st in (ana, bea, carla):
+        attendance.toggle_attendance(session, nov.id or 0, st.id or 0)
+        attendance.toggle_paid(session, nov.id or 0, st.id or 0, date(2026, 12, 2))
+        attendance.toggle_attendance(session, dec.id or 0, st.id or 0)
+
+    ledger = money.month_ledger(session, date(2026, 12, 1), date(2026, 12, 31))
+    assert [c.session.id for c in ledger.classes] == [dec.id]
+    assert ledger.paid_cents == 0 and ledger.owed_cents == ledger.value_cents == 9000
+    assert ledger.earlier_collected_cents == 9000 and ledger.earlier_owed_cents == 0
+
+    page = logged.get("/dinero")
+    assert page.status_code == 200
+    assert "Particulares · clases de diciembre" in page.text and "mes en curso" in page.text
+    assert "De meses anteriores" in page.text and "cobré 90 € en diciembre" in page.text
+    nov_page = logged.get("/dinero?mes=2026-11")
+    assert (
+        "Noviembre 2026" in nov_page.text and "Particulares · clases de noviembre" in nov_page.text
+    )
+    assert "pagó el 2 dic" in nov_page.text
+    # El futuro no tiene dinero: se queda en el mes en curso.
+    assert "Diciembre 2026" in logged.get("/dinero?mes=2027-03").text
+
+    att = ledger.classes[0].lines[0].attendance
+    res = logged.post(
+        f"/dinero/asistencias/{att.id}/cobrar",
+        data={"mes": "2026-12"},
+        follow_redirects=False,
+    )
+    assert res.status_code == 303 and res.headers["location"].endswith("mes=2026-12#clases-del-mes")

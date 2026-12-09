@@ -321,11 +321,17 @@ def test_dinero_por_fuente_cobre_me_deben_si_cobro_todo(
     flow.record_payment(session, date(2026, 11, 1), date(2026, 12, 1), nov.owed_cents - 4000)
 
     m = dashboard.money(session, TODAY)
-    assert (m.private.collected.now, m.private.owed, m.private.total) == (3000, 3000, 6000)
-    assert m.private.collected_share == 50
-    assert m.flow.collected.now == nov.owed_cents - 4000
-    assert m.flow.owed == 4000 + 8000  # lo que falta de noviembre + lo dado en diciembre
-    assert m.flow.total == m.flow.collected.now + 12000
+    # Diciembre = lo dado en diciembre. La clase del 13 nov NO cuenta como diciembre, aunque se
+    # cobrara el 1 dic: sale aparte, en «de meses anteriores».
+    assert (m.private.paid, m.private.owed, m.private.total) == (0, 0, 0)
+    assert m.private.earlier_collected == 3000 and m.private.earlier_owed == 3000
+    nov_m = dashboard.money(session, TODAY, date(2026, 11, 1))
+    assert (nov_m.private.paid, nov_m.private.owed, nov_m.private.total) == (3000, 3000, 6000)
+    assert nov_m.private.collected_share == 50
+    # Flow: corte de diciembre (25 nov - 24 dic) = 4 clases dadas, sin pagar.
+    assert (m.flow.paid, m.flow.owed, m.flow.total) == (0, 8000, 8000)
+    assert m.flow.earlier_collected == nov.owed_cents - 4000
+    assert m.flow.earlier_owed == 4000  # lo que falta de noviembre
 
 
 def test_dinero_muestra_bloques_y_cortes_de_flow(

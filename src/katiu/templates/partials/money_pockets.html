@@ -1,11 +1,19 @@
-{# Dinero por fuente (particulares y Flow): Cobré / Me deben / Si cobro todo.
-   Variables: m (dashboard.Money), month_name. Se usa en Hoy y en Dinero. #}
+{# Dinero de UN mes por fuente (particulares y Flow): Cobré / Me deben / Si cobro todo.
+   Variables: m (dashboard.Money); here (true en la pantalla Dinero: el enlace baja al detalle
+   en la misma página). Se usa en Hoy y en Dinero. #}
 {% from "partials/trend.html" import trend with context %}
-  {% for name, pocket, link, mod in [("Particulares", m.private, "/dinero", ""), ("Flow", m.flow, "/flow#corte", " pocket--flow")] %}
+{% set mes = m.name %}
+{% set private_link = ("" if here else "/dinero?mes=" ~ m.key) ~ "#clases-del-mes" %}
+{% set flow_link = "/flow?periodo=" ~ m.key ~ "#corte" %}
+{% set flow_span = m.flow_start.day ~ " " ~ month_short(m.flow_start) ~ " – " ~ m.flow_end.day ~ " " ~ month_short(m.flow_end) %}
+  {% for name, sub, pocket, link, mod in [
+       ("Particulares", "clases de " ~ mes, m.private, private_link, ""),
+       ("Flow", "corte " ~ flow_span, m.flow, flow_link, " pocket--flow")] %}
   <a class="pocket{{ mod }}" href="{{ link }}">
     <div class="spread">
-      <p class="pocket__name">{{ name }}</p>
-      <p class="pocket__total"><span>Si cobro todo</span> <b>{{ eur(pocket.total, decimals=false) }}</b></p>
+      <p class="pocket__name">{{ name }}<span class="pocket__sub">{{ sub }}</span></p>
+      <p class="pocket__total"><span>Si cobro todo</span> <b>{{ eur(pocket.total, decimals=false) }}</b>
+        {{ trend(pocket.value, money=true) }}</p>
     </div>
     <svg class="split" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <rect class="split__track" x="0" y="0" width="100" height="8" rx="4"/>
@@ -17,8 +25,8 @@
     <div class="pocket__cols">
       <div>
         <span class="tile__label"><i class="dot dot--paid"></i>Cobré</span>
-        <b class="pocket__num">{{ eur(pocket.collected.now, decimals=false) }}</b>
-        {{ trend(pocket.collected, money=true) }}
+        <b class="pocket__num">{{ eur(pocket.paid, decimals=false) }}</b>
+        <span class="tile__hint">{{ "ya pagado" if pocket.paid else "nada aún" }}</span>
       </div>
       <div>
         <span class="tile__label"><i class="dot dot--owed"></i>Me deben</span>
@@ -26,6 +34,15 @@
         <span class="tile__hint">{{ "aún no me pagan" if pocket.owed else "al día · cero karma" }}</span>
       </div>
     </div>
+    {% if pocket.earlier_collected or pocket.earlier_owed %}
+    <p class="pocket__earlier">
+      <span class="pocket__earlier-label">De meses anteriores</span>
+      {%- if pocket.earlier_collected %} cobré {{ eur(pocket.earlier_collected, decimals=false) }} en {{ mes }}{% endif %}
+      {%- if pocket.earlier_collected and pocket.earlier_owed %} ·{% endif %}
+      {%- if pocket.earlier_owed %} me deben {{ eur(pocket.earlier_owed, decimals=false) }}{% endif %}
+    </p>
+    {% endif %}
+    <span class="pocket__more">{{ "Ver las clases" if name == "Particulares" else "Ver el corte" }} {{ icon("chevron") }}</span>
   </a>
   {% endfor %}
-  <p class="muted pocket__note">Cobré: lo que entró en {{ month_name }}. Me deben: clases dadas sin pagar. Si cobro todo: las dos juntas.</p>
+  <p class="muted pocket__note">Todo es de lo que se dio en {{ mes }}: <b>Cobré</b> = clases ya pagadas · <b>Me deben</b> = clases dadas sin pagar · <b>Si cobro todo</b> = las dos juntas. Lo que llega de meses anteriores va aparte, para no mezclar.</p>

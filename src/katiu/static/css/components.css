@@ -465,3 +465,26 @@ ul.stack { list-style: none; margin: 0; padding: 0; }
 .dot--owed { background: var(--coral); }
 .avatar--flow { background: var(--tile-mint); color: var(--accent-ink); }
 .debtor .disclosure__body > a.muted { font-size: .88rem; }
+
+/* Dinero por mes: subtítulo del bloque, línea de "meses anteriores" y "Ver…" */
+.pocket__sub { display: block; margin-top: .25rem; font: 500 .74rem/1.2 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--hero-muted); }
+.pocket__total .trend { display: inline-flex; margin-top: .35rem; font-size: .8rem; letter-spacing: 0; text-transform: none; }
+.pocket__total .trend span { display: inline; font-size: inherit; letter-spacing: 0; color: inherit; }
+.pocket__earlier { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid rgb(255 255 255 / .12); font-size: .88rem; color: var(--hero-text); }
+.pocket__earlier-label { font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; color: var(--hero-muted); display: block; margin-bottom: .15rem; }
+.pocket__more { display: inline-flex; align-items: center; gap: .2rem; margin-top: var(--space-2); font-size: .85rem; font-weight: 600; color: var(--hero-num); }
+.pocket__more svg { width: 16px; height: 16px; }
+
+/* Selector de mes en Dinero: ‹ diciembre 2026 › */
+.month-nav { display: flex; align-items: center; gap: var(--space-1); }
+.month-nav a, .month-nav span.off {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--line); color: var(--text);
+}
+.month-nav span.off { opacity: .3; }
+.month-nav svg { width: 20px; height: 20px; }
+#clases-del-mes:target { scroll-margin-top: var(--space-4); }
+.class-lines { display: grid; gap: var(--space-2); }
+.class-lines li { display: grid; grid-template-columns: 1fr auto auto; gap: var(--space-2); align-items: center; }
+.month-title { font: 600 1.5rem/1.2 var(--font-display); margin: 0 0 var(--space-2); }
+.month-title .eyebrow { font-family: var(--font-body); font-size: .72rem; vertical-align: middle; }

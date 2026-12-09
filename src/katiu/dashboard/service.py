@@ -20,8 +20,7 @@ from katiu.attendance.models import Attendance, AttendanceStatus
 from katiu.classes.models import ClassSession, Plan
 from katiu.flow import service as flow
 from katiu.flow.models import FlowClass, FlowPayment, FlowStatus
-from katiu.payments.models import Payment
-from katiu.payments.service import money_overview
+from katiu.payments import service as money_service
 from katiu.students.models import Student
 
 UPCOMING = 3
@@ -100,30 +99,52 @@ class Stats:
 
 @dataclass(frozen=True)
 class Pocket:
-    """El dinero de una fuente (particulares o Flow) en tres cifras:
+    """El dinero de UN mes de una fuente (particulares o Flow) en tres cifras:
 
-    - **Cobré:** lo que ya entró este mes, por fecha de pago (con ↑↓ frente al mes anterior).
-    - **Me deben:** clases ya dadas que aún no me han pagado (de cualquier mes).
-    - **Si cobro todo:** cobré + me deben.
+    - **Cobré:** de las clases de este mes, lo que ya me pagaron.
+    - **Me deben:** de las clases de este mes, lo que aún no me han pagado.
+    - **Si cobro todo:** lo que valen todas las clases dadas este mes (cobré + me deben), con
+      ↑↓ frente al mismo tramo del mes anterior.
+
+    Particulares cuenta las clases por su fecha (del 1 al 31); Flow, por su corte (del 25 al
+    24). Lo de meses anteriores NO se mezcla: va en `earlier_collected` (lo que entró este mes
+    por clases de antes) y `earlier_owed` (lo que aún me deben de antes). Antes «Cobré» sumaba
+    todo lo que entraba en el mes, fuera de la clase que fuera, y Kat veía 282 € «de diciembre»
+    cuando diciembre solo llevaba 63 €.
     """
 
-    collected: Trend
+    paid: int
     owed: int
+    value: Trend
+    earlier_collected: int = 0
+    earlier_owed: int = 0
 
     @property
     def total(self) -> int:
-        return self.collected.now + self.owed
+        return self.paid + self.owed
 
     @property
     def collected_share(self) -> int:
         """% del total que ya está cobrado (para la barra)."""
-        return round(self.collected.now * 100 / self.total) if self.total else 0
+        return round(self.paid * 100 / self.total) if self.total else 0
 
 
 @dataclass(frozen=True)
 class Money:
+    month: date  # día 1 del mes que se enseña
     private: Pocket
     flow: Pocket
+    flow_start: date
+    flow_end: date
+    is_current: bool
+
+    @property
+    def key(self) -> str:
+        return f"{self.month:%Y-%m}"
+
+    @property
+    def name(self) -> str:
+        return flow.MONTHS[self.month.month - 1]
 
 
 # --- Próximas clases -----------------------------------------------------------------------
@@ -257,29 +278,56 @@ def anniversaries(session: Session, today: date) -> list[Anniversary]:
     return sorted(out, key=lambda a: a.on)
 
 
-def _collected(session: Session, start: date, end: date) -> tuple[int, int]:
-    """(cobrado de alumnos, cobrado de Flow) por fecha de pago, ambas incluidas."""
-    private = session.exec(
-        select(func.coalesce(func.sum(Payment.amount_cents), 0)).where(
-            col(Payment.paid_on) >= start, col(Payment.paid_on) <= end
-        )
-    ).one()
-    from_flow = session.exec(
-        select(func.coalesce(func.sum(FlowPayment.amount_cents), 0)).where(
-            col(FlowPayment.paid_on) >= start, col(FlowPayment.paid_on) <= end
-        )
-    ).one()
-    return int(private), int(from_flow)
+def month_bounds(month: date) -> tuple[date, date]:
+    first = month.replace(day=1)
+    return first, first.replace(day=calendar.monthrange(first.year, first.month)[1])
 
 
-def money(session: Session, today: date) -> Money:
-    prev_start, prev_end = _same_span_last_month(today)
-    now_p, now_f = _collected(session, today.replace(day=1), today)
-    before_p, before_f = _collected(session, prev_start, prev_end)
-    return Money(
-        private=Pocket(Trend(now_p, before_p), money_overview(session).total_cents),
-        flow=Pocket(Trend(now_f, before_f), flow.pending_cents(session, today)),
+def money(session: Session, today: date, month: date | None = None) -> Money:
+    """El dinero de `month` (por defecto, el mes de hoy).
+
+    El ↑↓ compara con el mismo tramo del mes anterior si es el mes en curso (del 1 al 9 de
+    diciembre contra del 1 al 9 de noviembre) y con el mes anterior entero si ya terminó.
+    """
+    first, last = month_bounds(month or today)
+    is_current = first == today.replace(day=1)
+    prev_first, prev_last = month_bounds(first - timedelta(days=1))
+    if is_current:
+        prev_last = _same_span_last_month(today)[1]
+
+    ledger = money_service.month_ledger(session, first, last)
+    before = money_service.month_ledger(session, prev_first, prev_last)
+    private = Pocket(
+        paid=ledger.paid_cents,
+        owed=ledger.owed_cents,
+        value=Trend(ledger.value_cents, before.value_cents),
+        earlier_collected=ledger.earlier_collected_cents,
+        earlier_owed=ledger.earlier_owed_cents,
     )
+
+    # Flow: el corte que termina en este mes (diciembre = del 25 nov al 24 dic).
+    period = first
+    s = flow.summary(session, period)
+    span_end = min(today, s.end) if is_current else s.end
+    prev_start, prev_end = flow.period_bounds(flow.previous_period(period))
+    prev_span_end = min(prev_start + (span_end - s.start), prev_end)
+    value_now = flow.given_totals(session, s.start, span_end)[1]
+    value_before = flow.given_totals(session, prev_start, prev_span_end)[1]
+    earlier_flow = session.exec(
+        select(func.coalesce(func.sum(FlowPayment.amount_cents), 0)).where(
+            col(FlowPayment.paid_on) >= first,
+            col(FlowPayment.paid_on) <= last,
+            col(FlowPayment.period) < period,
+        )
+    ).one()
+    flow_pocket = Pocket(
+        paid=min(s.paid_cents, s.owed_cents),
+        owed=max(s.balance_cents, 0),
+        value=Trend(value_now, value_before),
+        earlier_collected=int(earlier_flow),
+        earlier_owed=flow.pending_cents(session, prev_end),
+    )
+    return Money(first, private, flow_pocket, s.start, s.end, is_current)
 
 
 def month_stats(session: Session, today: date) -> Stats:

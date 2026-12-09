@@ -1,6 +1,6 @@
 """Dinero: quién le debe a Kat y cobrar desde aquí."""
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from katiu.audit import service as audit
@@ -45,17 +45,25 @@ def _page(
     message: str | None = None,
     error: str | None = None,
     status: int = 200,
+    mes: str = "",
 ) -> Response:
     today = clock.today()
     flow.generate(db, today)
+    current = today.replace(day=1)
+    month = flow.parse_period(mes) or current
+    month = min(month, current)  # el futuro aún no tiene dinero
+    first, last = dashboard.month_bounds(month)
+    next_month = flow.next_period(month)
     return templates.TemplateResponse(
         request,
         "money.html",
         {
             "section": "dinero",
             "overview": service.money_overview(db),
-            "money": dashboard.money(db, today),
-            "month_name": flow.MONTHS[today.month - 1],
+            "money": dashboard.money(db, today, month),
+            "ledger": service.month_ledger(db, first, last),
+            "prev_key": f"{flow.previous_period(month):%Y-%m}",
+            "next_key": f"{next_month:%Y-%m}" if next_month <= current else None,
             "cortes": flow.history(db, today),
             "current_period": flow.period_of(today),
             "today": today,
@@ -68,12 +76,16 @@ def _page(
 
 
 @router.get("", response_class=HTMLResponse)
-def money(request: Request, db: DbSession, user: CurrentUser, ok: str = "") -> Response:
-    return _page(request, db, message=MESSAGES.get(ok))
+def money(
+    request: Request, db: DbSession, user: CurrentUser, ok: str = "", mes: str = ""
+) -> Response:
+    return _page(request, db, message=MESSAGES.get(ok), mes=mes)
 
 
 @write.post("/asistencias/{attendance_id}/cobrar")
-def collect_one(request: Request, db: DbSession, user: CurrentUser, attendance_id: int) -> Response:
+def collect_one(
+    request: Request, db: DbSession, user: CurrentUser, attendance_id: int, mes: str = Form("")
+) -> Response:
     try:
         att = service.collect_attendance(db, attendance_id, clock.today(), PaymentMethod.CASH)
     except service.PaymentError as exc:
@@ -82,7 +94,9 @@ def collect_one(request: Request, db: DbSession, user: CurrentUser, attendance_i
     audit.record(
         db, user.id, AuditAction.PAYMENT_TOGGLED, AuditTarget.STUDENT, att.student_id, detail
     )
-    return RedirectResponse("/dinero?ok=cobrada", status_code=303)
+    back = flow.parse_period(mes)
+    query = f"&mes={back:%Y-%m}#clases-del-mes" if back else ""
+    return RedirectResponse(f"/dinero?ok=cobrada{query}", status_code=303)
 
 
 @write.post("/alumnos/{student_id}/cobrar-todo")

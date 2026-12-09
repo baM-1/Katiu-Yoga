@@ -145,3 +145,112 @@ def collect_all(session: Session, student_id: int, paid_on: date, method: Paymen
     for row in unpaid:
         pay_attendance(session, row.attendance, paid_on=paid_on, method=method)
     return len(unpaid)
+
+
+# --- Pantalla "Dinero": las clases de un mes ---------------------------------------------
+
+
+@dataclass(frozen=True)
+class ClassLine:
+    """Una persona en una clase del mes, y si ya la pagó."""
+
+    student: Student
+    attendance: Attendance
+    payment: Payment | None
+
+    @property
+    def in_pack(self) -> bool:
+        return self.attendance.pack_purchase_id is not None
+
+    @property
+    def is_paid(self) -> bool:
+        return self.payment is not None or self.in_pack
+
+    @property
+    def counts(self) -> bool:
+        """¿Suma dinero? Las de bono ya se pagaron al comprar el bono; las gratis no suman."""
+        return not self.in_pack and self.attendance.price_cents > 0
+
+
+@dataclass(frozen=True)
+class MonthClass:
+    session: ClassSession
+    lines: list[ClassLine]
+
+    @property
+    def value_cents(self) -> int:
+        return sum(ln.attendance.price_cents for ln in self.lines if ln.counts)
+
+    @property
+    def paid_cents(self) -> int:
+        return sum(ln.attendance.price_cents for ln in self.lines if ln.counts and ln.payment)
+
+    @property
+    def owed_cents(self) -> int:
+        return self.value_cents - self.paid_cents
+
+
+@dataclass(frozen=True)
+class MonthLedger:
+    """El dinero de las clases particulares DADAS en un mes (por fecha de la clase, no del pago).
+
+    Así «diciembre» son las clases de diciembre: lo que valen, lo que ya pagaron y lo que falta.
+    Lo que llega este mes por clases de meses anteriores va aparte (`earlier_collected_cents`),
+    igual que lo que aún deben de meses anteriores (`earlier_owed_cents`).
+    """
+
+    first: date
+    last: date
+    classes: list[MonthClass]
+    earlier_owed_cents: int
+    earlier_collected_cents: int
+
+    @property
+    def value_cents(self) -> int:
+        return sum(c.value_cents for c in self.classes)
+
+    @property
+    def paid_cents(self) -> int:
+        return sum(c.paid_cents for c in self.classes)
+
+    @property
+    def owed_cents(self) -> int:
+        return self.value_cents - self.paid_cents
+
+
+def month_ledger(session: Session, first: date, last: date) -> MonthLedger:
+    rows = session.exec(
+        select(ClassSession, Attendance, Student, Payment)
+        .join(Attendance, col(Attendance.class_session_id) == ClassSession.id)
+        .join(Student, col(Student.id) == Attendance.student_id)
+        .outerjoin(Payment, col(Payment.attendance_id) == Attendance.id)
+        .where(
+            col(ClassSession.date) >= first,
+            col(ClassSession.date) <= last,
+            col(ClassSession.cancelled).is_(False),
+        )
+        .order_by(col(ClassSession.date), col(ClassSession.start_time), col(Student.full_name))
+    ).all()
+    by_class: dict[int, MonthClass] = {}
+    for cls, att, student, payment in rows:
+        key = cls.id or 0
+        if key not in by_class:
+            by_class[key] = MonthClass(cls, [])
+        by_class[key].lines.append(ClassLine(student, att, payment))
+
+    earlier_owed = sum(
+        u.attendance.price_cents for u in _unpaid_classes(session) if u.session.date < first
+    )
+    # Pagos que entraron este mes por clases de antes (o sin clase concreta, p. ej. del Excel).
+    earlier_collected = session.exec(
+        select(func.coalesce(func.sum(Payment.amount_cents), 0))
+        .select_from(Payment)
+        .outerjoin(Attendance, col(Attendance.id) == Payment.attendance_id)
+        .outerjoin(ClassSession, col(ClassSession.id) == Attendance.class_session_id)
+        .where(
+            col(Payment.paid_on) >= first,
+            col(Payment.paid_on) <= last,
+            (col(Payment.attendance_id).is_(None)) | (col(ClassSession.date) < first),
+        )
+    ).one()
+    return MonthLedger(first, last, list(by_class.values()), earlier_owed, int(earlier_collected))
