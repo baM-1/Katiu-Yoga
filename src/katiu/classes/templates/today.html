@@ -114,7 +114,7 @@
     <p class="eyebrow">{{ stats.month_name }} · vs. {{ stats.compare_label }}</p>
   </div>
 
-  {% with m = stats.money, month_name = stats.month_name %}{% include "partials/money_pockets.html" %}{% endwith %}
+  {% with m = stats.money, here = false %}{% include "partials/money_pockets.html" %}{% endwith %}
 
   <h3 class="group-title">Particulares</h3>
   <div class="tiles tiles--3">

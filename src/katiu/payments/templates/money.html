@@ -1,16 +1,78 @@
 {% extends "base.html" %}
 {% block title %}Dinero · Katiu Yoga{% endblock %}
 {% block content %}
-<header class="page-head"><div><p class="eyebrow">{{ month_name | capitalize }} · cobros y deudas</p><h1>Dinero</h1></div></header>
+<header class="page-head">
+  <div><p class="eyebrow">Cobros y deudas</p><h1>Dinero</h1></div>
+  <nav class="month-nav" aria-label="Cambiar de mes">
+    <a href="/dinero?mes={{ prev_key }}" aria-label="Mes anterior">{{ icon("back") }}</a>
+    {% if next_key %}<a href="/dinero?mes={{ next_key }}" aria-label="Mes siguiente">{{ icon("chevron") }}</a>
+    {% else %}<span class="off" aria-hidden="true">{{ icon("chevron") }}</span>{% endif %}
+  </nav>
+</header>
+<h2 class="month-title">{{ money.name | capitalize }} {{ money.month.year }}{% if money.is_current %} <span class="eyebrow">· mes en curso</span>{% endif %}</h2>
 {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
 {% if error %}<p class="notice notice--error" role="alert">{{ error }}</p>{% endif %}
 
-{% with m = money %}{% include "partials/money_pockets.html" %}{% endwith %}
+{% with m = money, here = true %}{% include "partials/money_pockets.html" %}{% endwith %}
+
+{% set L = ledger %}
+<section class="section" id="clases-del-mes">
+  <div class="spread section-head">
+    <h2>Particulares · clases de {{ money.name }}</h2>
+    {% if L.classes %}<p class="eyebrow">{{ L.classes | length }} clase{{ "" if L.classes | length == 1 else "s" }}</p>{% endif %}
+  </div>
+  {% if L.classes %}
+  <div class="card">
+    <dl class="kv">
+      <dt>Valen las clases dadas</dt><dd>{{ eur(L.value_cents, decimals=false) }}</dd>
+      <dt>Ya cobrado</dt><dd>− {{ eur(L.paid_cents, decimals=false) }}</dd>
+      <dt><b>Me deben de {{ money.name }}</b></dt><dd><b>{{ eur(L.owed_cents, decimals=false) }}</b></dd>
+    </dl>
+  </div>
+  <ul class="list mt-4" role="list">
+    {% for c in L.classes %}
+    <li class="debtor">
+      <details class="disclosure">
+        <summary>
+          <span class="avatar" aria-hidden="true">{{ c.session.date.day }}</span>
+          <span class="list-row__main"><b>{{ human_date(c.session.date, weekday=false) | capitalize }} · {{ c.session.start_time.strftime("%H:%M") }}</b>
+            <span>{{ c.lines | length }} alumno{{ "" if c.lines | length == 1 else "s" }} · vale {{ eur(c.value_cents, decimals=false) }}</span></span>
+          {% if c.owed_cents %}<b class="debtor__amount">{{ eur(c.owed_cents, decimals=false) }}</b>
+          {% else %}<span class="pill pill--ok">{{ icon("check") }} Pagada</span>{% endif %}
+        </summary>
+        <div class="disclosure__body">
+          <ul class="class-lines" role="list">
+            {% for ln in c.lines %}
+            <li>
+              <span>{{ ln.student.full_name }}</span>
+              <b>{{ eur(ln.attendance.price_cents, decimals=false) }}</b>
+              {% if ln.in_pack %}<span class="muted">bono</span>
+              {% elif ln.payment %}<span class="muted">pagó el {{ ln.payment.paid_on.day }} {{ month_short(ln.payment.paid_on) }}</span>
+              {% elif ln.counts %}
+              <form method="post" action="/dinero/asistencias/{{ ln.attendance.id }}/cobrar">
+                <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+                <input type="hidden" name="mes" value="{{ money.key }}">
+                <button class="btn btn--ghost" type="submit" aria-label="Cobrar a {{ ln.student.full_name }}">€ Cobrar</button>
+              </form>
+              {% else %}<span class="muted">gratis</span>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          <a class="muted" href="/clases/{{ c.session.id }}">Ver la clase →</a>
+        </div>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="card muted">En {{ money.name }} aún no hay clases particulares con alumnos apuntados.</p>
+  {% endif %}
+</section>
 
 {% set o = overview %}
 <section class="section" id="particulares">
   <div class="spread section-head">
-    <h2>Particulares · quién debe</h2>
+    <h2>Particulares · quién debe <span class="eyebrow">(todos los meses)</span></h2>
     {% if o.debtors %}<p class="eyebrow">{{ o.unpaid_count }} clase{{ "" if o.unpaid_count == 1 else "s" }}</p>{% endif %}
   </div>
 {% if o.debtors %}
