@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # el vigilante compara con main para seguir archivos movidos
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -24,3 +26,5 @@ jobs:
         run: uv run pyright
       - name: Tests
         run: uv run pytest
+      - name: Vigilante de arquitectura
+        run: uv run python -m herramientas.vigilante

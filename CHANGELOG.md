@@ -6,6 +6,10 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido (vigilante de arquitectura)
+- **`herramientas/vigilante/`**: mide cruces entre temas, círculos, núcleo, SQL fuera de
+  repositorios y tamaños, con topes que solo bajan. Corre en el CI. No cambia nada de la app.
+
 ### Cambiado (mejoras pedidas por Kat, 6 dic)
 - **Nada se marca solo.** Las clases de Flow ya no cuentan como dadas al pasar: Kat toca «Di»
   o «No di». Las que ya pasaron y siguen sin marcar salen en Hoy → **Por apuntar**.

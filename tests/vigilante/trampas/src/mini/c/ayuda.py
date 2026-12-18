@@ -1,0 +1,2 @@
+class Ayudante:
+    pass
