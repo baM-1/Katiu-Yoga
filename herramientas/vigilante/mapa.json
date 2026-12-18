@@ -1,0 +1,42 @@
+{
+  "_que_es": "Reglas del vigilante. temas: el PRIMER patrón que encaja manda. tablas: qué tema es dueño de cada tabla (sale de __tablename__ en cada models.py). repositorios: archivos donde SÍ se permite SQL (core/db.py solo enciende SQLite con PRAGMA).",
+  "fuente": "src",
+  "usuarios_extra": ["tests", "scripts", "migrations"],
+  "repositorios": ["*/repository.py", "src/katiu/core/db.py"],
+  "funcion_max": 40,
+  "archivo_max": 300,
+  "anidamiento_max": 4,
+  "temas": [
+    {"patron": "src/katiu/main.py", "tema": "arranque"},
+    {"patron": "src/katiu/__init__.py", "tema": "arranque"},
+    {"patron": "src/katiu/core/all_models.py", "tema": "arranque"},
+    {"patron": "src/katiu/core/*", "tema": "nucleo"},
+    {"patron": "src/katiu/dashboard/*", "tema": "hoy"},
+    {"patron": "src/katiu/classes/*", "tema": "clases"},
+    {"patron": "src/katiu/attendance/*", "tema": "asistencia"},
+    {"patron": "src/katiu/flow/*", "tema": "flow"},
+    {"patron": "src/katiu/students/*", "tema": "alumnos"},
+    {"patron": "src/katiu/payments/*", "tema": "dinero"},
+    {"patron": "src/katiu/settings/*", "tema": "ajustes"},
+    {"patron": "src/katiu/accounts/*", "tema": "acceso"},
+    {"patron": "src/katiu/admin/*", "tema": "admin"},
+    {"patron": "src/katiu/audit/*", "tema": "bitacora"},
+    {"patron": "src/katiu/importing/*", "tema": "importar"},
+    {"patron": "src/katiu/reminders/*", "tema": "recordatorios"}
+  ],
+  "tablas": {
+    "users": "acceso",
+    "students": "alumnos",
+    "plans": "clases",
+    "schedule_slots": "clases",
+    "class_sessions": "clases",
+    "attendances": "asistencia",
+    "flow_classes": "flow",
+    "flow_payments": "flow",
+    "pack_purchases": "dinero",
+    "payments": "dinero",
+    "app_settings": "ajustes",
+    "audit_events": "bitacora",
+    "reminder_logs": "recordatorios"
+  }
+}

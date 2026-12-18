@@ -22,11 +22,6 @@ class RemovalImpact:
 class NeedsConfirmationError(ClassError):
     """Quitar la clase borraría cobros: Kat tiene que decir «sí, quitarla»."""
 
-    def __init__(self, impact: RemovalImpact) -> None:
-        self.impact = impact
-        paid = format_eur(impact.paid_cents, decimals=False)
-        super().__init__(f"Había {paid} cobrados en esta clase. Si la quitas, saldrán de Dinero.")
-
 
 def remove_class(session: Session, class_id: int, *, confirmed: bool = False) -> RemovalImpact:
     """Quita una clase, pasada o futura ("esta no la doy" / "esta no la di"). Desaparece de Hoy
@@ -39,7 +34,8 @@ def remove_class(session: Session, class_id: int, *, confirmed: bool = False) ->
     totals = attendance.totals(session, class_id)
     impact = RemovalImpact(people=totals.people, paid_cents=totals.collected_cents)
     if impact.paid_cents and not confirmed:
-        raise NeedsConfirmationError(impact)
+        paid = format_eur(impact.paid_cents, decimals=False)
+        raise NeedsConfirmationError(f"Había {paid} cobrados. Si la quitas, saldrán de Dinero.")
     attendance.clear_roll(session, class_id)
     cls.cancelled = True
     session.add(cls)

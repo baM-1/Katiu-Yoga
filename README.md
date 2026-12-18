@@ -33,8 +33,9 @@ KATIU_DATABASE_URL=sqlite:///data/demo.db uv run fastapi dev   # demo@katiu.loca
 | Formato | `uv run ruff format .` |
 | Tipos | `uv run pyright` |
 | Importar el Excel | `uv run python scripts/import_excel.py` (idempotente; informe en `data/import_report.md`) |
+| Vigilante de arquitectura | `uv run python -m herramientas.vigilante` ([qué mide](docs/ARCHITECTURE.md#el-vigilante)) |
 | Nueva migración | `uv run alembic revision --autogenerate -m "qué cambia"` |
-| Todo lo del CI | `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest` |
+| Todo lo del CI | `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest && uv run python -m herramientas.vigilante` |
 
 ## Despliegue
 Piloto en Fly.io (París) con copia continua en Cloudflare R2. Guía paso a paso en

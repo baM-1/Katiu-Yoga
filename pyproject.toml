@@ -35,9 +35,10 @@ build-backend = "uv_build"
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["src", "tests", "scripts"]
+src = ["src", "tests", "scripts", "."]
 # Las migraciones las genera Alembic: no las reformateamos para no ensuciar los diffs.
-extend-exclude = ["migrations/versions"]
+# Las trampas del vigilante tienen errores a propósito (import *, imports sin usar...).
+extend-exclude = ["migrations/versions", "tests/vigilante/trampas"]
 
 [tool.ruff.lint]
 # E/F: errores básicos · I: orden de imports · UP: sintaxis moderna
