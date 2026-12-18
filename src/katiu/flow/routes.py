@@ -13,7 +13,7 @@ from katiu.core.money import to_cents
 from katiu.core.security import verify_csrf
 from katiu.core.templating import templates
 from katiu.core.web import CurrentUser, DbSession
-from katiu.flow import service
+from katiu.flow import quitar, service
 from katiu.flow.models import FlowClass, FlowStatus
 
 router = APIRouter(prefix="/flow")
@@ -123,7 +123,7 @@ def new_class(
 @write.post("/clases/{class_id}/quitar")
 def remove_class(request: Request, db: DbSession, user: CurrentUser, class_id: int) -> Response:
     try:
-        cls = service.remove_class(db, class_id)
+        cls = quitar.remove_class(db, class_id)
     except service.FlowError as exc:
         return _page(request, db, service.period_of(clock.today()), error=str(exc), status=422)
     audit.record(db, user.id, AuditAction.CLASS_CANCELLED, AuditTarget.CLASS, class_id, _when(cls))
@@ -133,7 +133,7 @@ def remove_class(request: Request, db: DbSession, user: CurrentUser, class_id: i
 @write.post("/clases/{class_id}/recuperar")
 def restore_class(db: DbSession, user: CurrentUser, class_id: int) -> Response:
     try:
-        cls = service.restore_class(db, class_id)
+        cls = quitar.restore_class(db, class_id)
     except service.FlowError:
         return RedirectResponse("/clases-quitadas", status_code=303)
     audit.record(db, user.id, AuditAction.CLASS_RESTORED, AuditTarget.CLASS, class_id, _when(cls))

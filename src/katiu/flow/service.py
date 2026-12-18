@@ -111,6 +111,9 @@ def set_contract_price(session: Session, price_cents: int, today: date) -> int:
     return len(future)
 
 
+VISIBLE = col(FlowClass.removed).is_(False)  # las quitadas no salen ni cuentan (ADR-0011)
+
+
 # --- Clases --------------------------------------------------------------------------------
 
 
@@ -164,13 +167,9 @@ def create_extra(
     clash = session.exec(
         select(FlowClass).where(FlowClass.date == day, FlowClass.start_time == start)
     ).first()
-    if clash and clash.removed and clash.extra:
-        session.delete(clash)  # una extra quitada no estorba: se sustituye por la nueva
+    if clash and clash.removed and clash.extra:  # una extra quitada no estorba: se sustituye
+        session.delete(clash)
         session.flush()
-    elif clash and clash.removed:
-        raise FlowError(
-            f"Ese día a las {start:%H:%M} hay una clase quitada. Recupérala en «Clases quitadas»."
-        )
     elif clash:
         raise FlowError(f"Ya hay una clase de Flow ese día a las {start:%H:%M}.")
     cls = FlowClass(
@@ -182,43 +181,6 @@ def create_extra(
     return cls
 
 
-def remove_class(session: Session, class_id: int) -> FlowClass:
-    """Quita una clase de Flow, pasada o futura, del contrato o extra: deja de verse y no
-    cuenta para el corte. Se marca, no se borra, para que el contrato no la vuelva a crear."""
-    cls = get_class(session, class_id)
-    if cls.removed:
-        raise FlowError("Esa clase ya está quitada.")
-    cls.removed = True
-    session.add(cls)
-    session.commit()
-    return cls
-
-
-def restore_class(session: Session, class_id: int) -> FlowClass:
-    """Recupera una clase quitada, tal como estaba (Di / No di / sin marcar)."""
-    cls = get_class(session, class_id)
-    if not cls.removed:
-        raise FlowError("Esa clase no está quitada.")
-    cls.removed = False
-    session.add(cls)
-    session.commit()
-    return cls
-
-
-def removed_classes(session: Session, today: date, days: int = 90) -> list[FlowClass]:
-    """Clases de Flow quitadas (últimos `days` días y futuras), la más reciente primero."""
-    return list(
-        session.exec(
-            select(FlowClass)
-            .where(
-                col(FlowClass.removed).is_(True),
-                col(FlowClass.date) >= today - timedelta(days=days),
-            )
-            .order_by(col(FlowClass.date).desc(), col(FlowClass.start_time).desc())
-        ).all()
-    )
-
-
 def to_mark(session: Session, now: datetime, days: int = 45) -> list[FlowClass]:
     """Clases ya terminadas (de los últimos `days` días) que Kat aún no ha marcado."""
     naive = now.replace(tzinfo=None)
@@ -226,7 +188,7 @@ def to_mark(session: Session, now: datetime, days: int = 45) -> list[FlowClass]:
         select(FlowClass)
         .where(
             FlowClass.status == FlowStatus.PENDING,
-            col(FlowClass.removed).is_(False),
+            VISIBLE,
             col(FlowClass.date) <= naive.date(),
             col(FlowClass.date) >= naive.date() - timedelta(days=days),
         )
@@ -270,11 +232,7 @@ def classes_between(session: Session, start: date, end: date) -> list[FlowClass]
     return list(
         session.exec(
             select(FlowClass)
-            .where(
-                col(FlowClass.date) >= start,
-                col(FlowClass.date) <= end,
-                col(FlowClass.removed).is_(False),
-            )
+            .where(col(FlowClass.date) >= start, col(FlowClass.date) <= end, VISIBLE)
             .order_by(col(FlowClass.date), col(FlowClass.start_time))
         ).all()
     )
@@ -285,11 +243,7 @@ def upcoming(session: Session, today: date, limit: int = 3) -> list[FlowClass]:
     return list(
         session.exec(
             select(FlowClass)
-            .where(
-                col(FlowClass.date) >= today,
-                FlowClass.status != FlowStatus.SKIPPED,
-                col(FlowClass.removed).is_(False),
-            )
+            .where(col(FlowClass.date) >= today, FlowClass.status != FlowStatus.SKIPPED, VISIBLE)
             .order_by(col(FlowClass.date), col(FlowClass.start_time))
             .limit(limit)
         ).all()
@@ -303,7 +257,7 @@ def given_totals(session: Session, start: date, end: date) -> tuple[int, int]:
             col(FlowClass.date) >= start,
             col(FlowClass.date) <= end,
             FlowClass.status == FlowStatus.GIVEN,
-            col(FlowClass.removed).is_(False),
+            VISIBLE,
         )
     ).one()
     return int(count), int(cents)

@@ -9,7 +9,7 @@ from sqlmodel import Session, col, select
 from katiu.attendance import service as attendance
 from katiu.attendance.models import Attendance
 from katiu.audit.models import AuditAction, AuditEvent
-from katiu.classes import service
+from katiu.classes import quitar, service
 from katiu.classes.models import ClassSession, Plan, ScheduleSlot
 from katiu.payments import service as payments
 from katiu.payments.models import Payment
@@ -40,7 +40,7 @@ def test_quitar_no_se_regenera_y_desaparece_de_hoy(
     session: Session, friday_slot: ScheduleSlot
 ) -> None:
     first = _fridays(session, friday_slot)[0]
-    service.remove_class(session, first.id or 0)
+    quitar.remove_class(session, first.id or 0)
     assert service.generate_sessions(session, MONDAY) == 0  # no vuelve a aparecer
     session.refresh(first)
     assert first.cancelled
@@ -48,7 +48,7 @@ def test_quitar_no_se_regenera_y_desaparece_de_hoy(
     assert todays == []
     _, upcoming = service.today_cards(session, MONDAY)
     assert first.id not in [c.session.id for c in upcoming]
-    assert [c.session.id for c in service.removed_classes(session, first.date)] == [first.id]
+    assert [c.session.id for c in quitar.removed_classes(session, first.date)] == [first.id]
     service.restore_class(session, first.id or 0)
     session.refresh(first)
     assert not first.cancelled
@@ -59,7 +59,7 @@ def test_quitar_con_gente_sin_pagar_borra_la_lista(
 ) -> None:
     first = _fridays(session, friday_slot)[0]
     attendance.toggle_attendance(session, first.id or 0, students[0].id or 0)
-    impact = service.remove_class(session, first.id or 0)
+    impact = quitar.remove_class(session, first.id or 0)
     assert (impact.people, impact.paid_cents) == (1, 0)
     assert session.exec(select(Attendance)).all() == []
     assert payments.balance_cents(session, students[0].id or 0) == 0  # ya no debe esa clase
@@ -71,11 +71,11 @@ def test_quitar_con_cobros_pide_confirmar_y_los_quita_de_dinero(
     first = _fridays(session, friday_slot)[0]
     attendance.toggle_attendance(session, first.id or 0, students[0].id or 0)
     attendance.toggle_paid(session, first.id or 0, students[0].id or 0, first.date)
-    with pytest.raises(service.NeedsConfirmationError, match="30 € cobrados"):
-        service.remove_class(session, first.id or 0)
+    with pytest.raises(quitar.NeedsConfirmationError, match="30 € cobrados"):
+        quitar.remove_class(session, first.id or 0)
     session.refresh(first)
     assert not first.cancelled  # sin el «sí», no se toca nada
-    service.remove_class(session, first.id or 0, confirmed=True)
+    quitar.remove_class(session, first.id or 0, confirmed=True)
     assert session.exec(select(Payment)).all() == []
     assert session.exec(select(Attendance)).all() == []
     assert payments.balance_cents(session, students[0].id or 0) == 0
@@ -85,7 +85,7 @@ def test_clase_cancelada_no_deja_pasar_lista(
     session: Session, friday_slot: ScheduleSlot, students: list[Student]
 ) -> None:
     first = _fridays(session, friday_slot)[0]
-    service.remove_class(session, first.id or 0)
+    quitar.remove_class(session, first.id or 0)
     with pytest.raises(attendance.AttendanceError, match="quitada"):
         attendance.toggle_attendance(session, first.id or 0, students[0].id or 0)
 

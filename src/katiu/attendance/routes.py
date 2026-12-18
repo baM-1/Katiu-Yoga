@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from katiu.attendance import service
 from katiu.audit import service as audit
 from katiu.audit.models import AuditAction, AuditTarget
+from katiu.classes import quitar
 from katiu.classes import service as classes
 from katiu.classes.models import ClassSession, Plan
 from katiu.core import clock
@@ -133,8 +134,8 @@ def remove_class(
     """«Quitar esta clase»: pasada o futura. Si había cobros, primero pide un «sí, quitarla»."""
     cls, _ = _class_or_404(db, class_id)
     try:
-        impact = classes.remove_class(db, class_id, confirmed=confirmado == "1")
-    except classes.NeedsConfirmationError as exc:
+        impact = quitar.remove_class(db, class_id, confirmed=confirmado == "1")
+    except quitar.NeedsConfirmationError as exc:
         return _roll_call_page(request, db, class_id, confirm_removal=str(exc))
     except classes.ClassError as exc:
         return _roll_call_page(request, db, class_id, error=str(exc))
