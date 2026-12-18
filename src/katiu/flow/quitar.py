@@ -2,8 +2,9 @@
 
 from datetime import date, timedelta
 
-from sqlmodel import Session, col, select
+from sqlmodel import Session
 
+from katiu.flow import repository
 from katiu.flow.models import FlowClass
 from katiu.flow.service import FlowError, get_class
 
@@ -33,13 +34,4 @@ def restore_class(session: Session, class_id: int) -> FlowClass:
 
 def removed_classes(session: Session, today: date, days: int = 90) -> list[FlowClass]:
     """Clases de Flow quitadas (últimos `days` días y futuras), la más reciente primero."""
-    return list(
-        session.exec(
-            select(FlowClass)
-            .where(
-                col(FlowClass.removed).is_(True),
-                col(FlowClass.date) >= today - timedelta(days=days),
-            )
-            .order_by(col(FlowClass.date).desc(), col(FlowClass.start_time).desc())
-        ).all()
-    )
+    return list(repository.removed_since(session, today - timedelta(days=days)))
