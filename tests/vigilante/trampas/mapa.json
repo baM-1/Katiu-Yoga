@@ -1,0 +1,13 @@
+{
+  "fuente": "src",
+  "usuarios_extra": [],
+  "repositorios": ["*/repository.py"],
+  "temas": [
+    {"patron": "src/mini/nucleo/*", "tema": "nucleo"},
+    {"patron": "src/mini/a/*", "tema": "a"},
+    {"patron": "src/mini/b/*", "tema": "b"},
+    {"patron": "src/mini/c/*", "tema": "c"},
+    {"patron": "src/mini/__init__.py", "tema": "arranque"}
+  ],
+  "tablas": {"cosas_b": "b", "cosas_c": "c"}
+}

@@ -31,3 +31,6 @@ build/
 .idea/
 .vscode/
 .obsidian/
+
+# --- Vigilante: la foto de cada corrida (los topes sí van a git) ---
+herramientas/vigilante/ultima-foto.json

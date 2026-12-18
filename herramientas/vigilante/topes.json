@@ -1,0 +1,321 @@
+{
+  "numeros": {
+    "cruces_tabla": 26,
+    "cruces_codigo": 31,
+    "circulos": 0,
+    "circulos_temas": 1,
+    "circulos_nucleo": 0,
+    "nucleo_temas": 1,
+    "archivos_con_sql": 10,
+    "anidamiento": 0,
+    "imports_sin_usar": 0,
+    "puertas_sin_uso": 37,
+    "clases_un_metodo": 0
+  },
+  "cruces": [
+    [
+      "src/katiu/accounts/routes.py",
+      "bitacora",
+      "código"
+    ],
+    [
+      "src/katiu/admin/routes.py",
+      "acceso",
+      "código"
+    ],
+    [
+      "src/katiu/admin/routes.py",
+      "bitacora",
+      "código"
+    ],
+    [
+      "src/katiu/admin/service.py",
+      "alumnos",
+      "tabla"
+    ],
+    [
+      "src/katiu/admin/service.py",
+      "asistencia",
+      "tabla"
+    ],
+    [
+      "src/katiu/admin/service.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/admin/service.py",
+      "dinero",
+      "tabla"
+    ],
+    [
+      "src/katiu/attendance/routes.py",
+      "alumnos",
+      "código"
+    ],
+    [
+      "src/katiu/attendance/routes.py",
+      "bitacora",
+      "código"
+    ],
+    [
+      "src/katiu/attendance/routes.py",
+      "clases",
+      "código"
+    ],
+    [
+      "src/katiu/attendance/routes.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/attendance/service.py",
+      "alumnos",
+      "código"
+    ],
+    [
+      "src/katiu/attendance/service.py",
+      "alumnos",
+      "tabla"
+    ],
+    [
+      "src/katiu/attendance/service.py",
+      "clases",
+      "código"
+    ],
+    [
+      "src/katiu/attendance/service.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/attendance/service.py",
+      "dinero",
+      "código"
+    ],
+    [
+      "src/katiu/attendance/service.py",
+      "dinero",
+      "tabla"
+    ],
+    [
+      "src/katiu/audit/service.py",
+      "acceso",
+      "tabla"
+    ],
+    [
+      "src/katiu/audit/service.py",
+      "alumnos",
+      "tabla"
+    ],
+    [
+      "src/katiu/audit/service.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/classes/routes.py",
+      "bitacora",
+      "código"
+    ],
+    [
+      "src/katiu/classes/routes.py",
+      "flow",
+      "código"
+    ],
+    [
+      "src/katiu/classes/routes.py",
+      "hoy",
+      "código"
+    ],
+    [
+      "src/katiu/classes/service.py",
+      "asistencia",
+      "tabla"
+    ],
+    [
+      "src/katiu/classes/tariffs.py",
+      "alumnos",
+      "tabla"
+    ],
+    [
+      "src/katiu/dashboard/service.py",
+      "alumnos",
+      "tabla"
+    ],
+    [
+      "src/katiu/dashboard/service.py",
+      "asistencia",
+      "código"
+    ],
+    [
+      "src/katiu/dashboard/service.py",
+      "asistencia",
+      "tabla"
+    ],
+    [
+      "src/katiu/dashboard/service.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/dashboard/service.py",
+      "dinero",
+      "código"
+    ],
+    [
+      "src/katiu/dashboard/service.py",
+      "flow",
+      "código"
+    ],
+    [
+      "src/katiu/dashboard/service.py",
+      "flow",
+      "tabla"
+    ],
+    [
+      "src/katiu/flow/service.py",
+      "ajustes",
+      "código"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "alumnos",
+      "código"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "alumnos",
+      "tabla"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "asistencia",
+      "código"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "asistencia",
+      "tabla"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "clases",
+      "código"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "dinero",
+      "código"
+    ],
+    [
+      "src/katiu/importing/service.py",
+      "dinero",
+      "tabla"
+    ],
+    [
+      "src/katiu/payments/routes.py",
+      "bitacora",
+      "código"
+    ],
+    [
+      "src/katiu/payments/routes.py",
+      "flow",
+      "código"
+    ],
+    [
+      "src/katiu/payments/routes.py",
+      "hoy",
+      "código"
+    ],
+    [
+      "src/katiu/payments/service.py",
+      "alumnos",
+      "tabla"
+    ],
+    [
+      "src/katiu/payments/service.py",
+      "asistencia",
+      "tabla"
+    ],
+    [
+      "src/katiu/payments/service.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/settings/routes.py",
+      "acceso",
+      "código"
+    ],
+    [
+      "src/katiu/settings/routes.py",
+      "bitacora",
+      "código"
+    ],
+    [
+      "src/katiu/settings/routes.py",
+      "clases",
+      "código"
+    ],
+    [
+      "src/katiu/settings/routes.py",
+      "flow",
+      "código"
+    ],
+    [
+      "src/katiu/students/routes.py",
+      "bitacora",
+      "código"
+    ],
+    [
+      "src/katiu/students/service.py",
+      "asistencia",
+      "tabla"
+    ],
+    [
+      "src/katiu/students/service.py",
+      "clases",
+      "código"
+    ],
+    [
+      "src/katiu/students/service.py",
+      "clases",
+      "tabla"
+    ],
+    [
+      "src/katiu/students/service.py",
+      "dinero",
+      "código"
+    ],
+    [
+      "src/katiu/students/service.py",
+      "importar",
+      "código"
+    ]
+  ],
+  "archivos_grandes": {
+    "src/katiu/classes/service.py": 386,
+    "src/katiu/dashboard/service.py": 358,
+    "src/katiu/flow/service.py": 362,
+    "src/katiu/importing/service.py": 336
+  },
+  "funciones_largas": {
+    "src/katiu/admin/service.py::export_workbook": 150,
+    "src/katiu/classes/routes.py::_today_page": 42,
+    "src/katiu/classes/service.py::change_slot": 43,
+    "src/katiu/classes/service.py::generate_sessions": 43,
+    "src/katiu/dashboard/service.py::money": 45,
+    "src/katiu/importing/report.py::render_markdown": 55,
+    "src/katiu/importing/service.py::_import_attendance": 52,
+    "src/katiu/importing/service.py::_import_students": 69,
+    "src/katiu/main.py::create_app": 81,
+    "src/katiu/students/routes.py::update": 63,
+    "src/katiu/students/service.py::update_student": 41
+  }
+}
