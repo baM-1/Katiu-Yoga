@@ -1,7 +1,7 @@
 {
   "numeros": {
     "cruces_tabla": 26,
-    "cruces_codigo": 31,
+    "cruces_codigo": 33,
     "circulos": 0,
     "circulos_temas": 1,
     "circulos_nucleo": 0,
@@ -114,6 +114,11 @@
       "tabla"
     ],
     [
+      "src/katiu/classes/quitar.py",
+      "asistencia",
+      "código"
+    ],
+    [
       "src/katiu/classes/routes.py",
       "bitacora",
       "código"
@@ -172,6 +177,11 @@
       "src/katiu/dashboard/service.py",
       "flow",
       "tabla"
+    ],
+    [
+      "src/katiu/flow/routes.py",
+      "bitacora",
+      "código"
     ],
     [
       "src/katiu/flow/service.py",

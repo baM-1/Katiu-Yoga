@@ -148,7 +148,7 @@ def roster_item(session: Session, class_session_id: int, student_id: int) -> Ros
 def _open_class(session: Session, class_session_id: int) -> ClassSession:
     cls = _get_class(session, class_session_id)
     if cls.cancelled:
-        raise AttendanceError("Esta clase está cancelada. Reactívala para pasar lista.")
+        raise AttendanceError("Esta clase está quitada (cancelada). Recupérala para pasar lista.")
     return cls
 
 
@@ -259,3 +259,15 @@ def quick_add(
     student = create_student(session, full_name, phone, default_plan_id=cls.plan_id)
     toggle_attendance(session, class_session_id, student.id or 0)
     return student
+
+
+def clear_roll(session: Session, class_session_id: int) -> None:
+    """Borra la lista de una clase y sus cobros (al quitar la clase). No guarda: lo hace quien
+    llama, junto con el resto del cambio."""
+    atts = AttendanceRepository(session).for_session(class_session_id)
+    ids = [a.id for a in atts]
+    for payment in session.exec(select(Payment).where(col(Payment.attendance_id).in_(ids))).all():
+        session.delete(payment)
+    session.flush()
+    for att in atts:
+        session.delete(att)

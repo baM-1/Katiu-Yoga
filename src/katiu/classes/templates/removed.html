@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Clases quitadas · Katiu Yoga{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <a href="/mas" class="back" aria-label="Volver a Más">{{ icon("back") }}</a>
+    <p class="eyebrow">Particulares y Flow · últimos 90 días y próximas</p>
+    <h1>Clases quitadas</h1>
+  </div>
+</header>
+<p class="muted">Lo que quitaste no sale en Hoy, ni en Clases pasadas, ni en Flow, y no cuenta en Dinero. ¿Una fue sin querer? Recupérala.</p>
+
+{% if items %}
+<ul class="stack mt-6" role="list">
+  {% for i in items %}
+  <li class="card class-card">
+    <span class="class-card__time">{{ i.start.strftime("%H:%M") }}</span>
+    <span>
+      <span class="class-card__title">{{ i.title }}</span><br>
+      <span class="class-card__meta">{{ human_date(i.date) | capitalize }}{% if i.date >= today %} · próxima{% endif %}</span>
+    </span>
+    <form method="post" action="{{ '/flow/clases/%s/recuperar' % i.id if i.kind == 'flow' else '/clases/%s/reactivar' % i.id }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+      <button class="btn btn--ghost" type="submit">Recuperar</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="card mt-4">No has quitado ninguna clase. Todo en su sitio, como un buen tadasana.</p>
+{% endif %}
+{% endblock %}

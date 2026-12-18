@@ -30,6 +30,9 @@ class FlowClass(SQLModel, table=True):
     status: FlowStatus = FlowStatus.PENDING
     # Clase esporádica creada a mano (no sale del contrato de mar/mié/jue).
     extra: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
+    # Quitada por Kat: no sale en ninguna lista ni cuenta. Se marca, no se borra, para que el
+    # contrato no la vuelva a crear sola (ADR-0011). Se recupera desde «Clases quitadas».
+    removed: bool = Field(default=False, sa_column_kwargs={"server_default": "0"})
 
 
 class FlowPayment(SQLModel, table=True):

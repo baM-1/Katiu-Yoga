@@ -28,3 +28,12 @@ class ClassSessionRepository(Repository[ClassSession]):
             .order_by(col(ClassSession.start_time))
         )
         return self.session.exec(stmt).all()
+
+    def removed_since(self, day: date) -> Sequence[ClassSession]:
+        """Quitadas (o movidas) desde `day`, la más reciente primero."""
+        stmt = (
+            select(ClassSession)
+            .where(col(ClassSession.cancelled).is_(True), col(ClassSession.date) >= day)
+            .order_by(col(ClassSession.date).desc(), col(ClassSession.start_time).desc())
+        )
+        return self.session.exec(stmt).all()

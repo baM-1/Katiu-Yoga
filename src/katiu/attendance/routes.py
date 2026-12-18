@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from katiu.attendance import service
 from katiu.audit import service as audit
 from katiu.audit.models import AuditAction, AuditTarget
+from katiu.classes import quitar
 from katiu.classes import service as classes
 from katiu.classes.models import ClassSession, Plan
 from katiu.core import clock
@@ -37,7 +38,12 @@ def roll_call(request: Request, db: DbSession, user: CurrentUser, class_id: int)
 
 
 def _roll_call_page(
-    request: Request, db: DbSession, class_id: int, *, error: str | None = None
+    request: Request,
+    db: DbSession,
+    class_id: int,
+    *,
+    error: str | None = None,
+    confirm_removal: str | None = None,
 ) -> Response:
     cls, plan = _class_or_404(db, class_id)
     items = service.roster(db, class_id)
@@ -54,9 +60,10 @@ def _roll_call_page(
             "others": others,
             "totals": service.totals(db, class_id),
             "error": error,
+            "confirm_removal": confirm_removal,
             "is_past": cls.date < clock.today(),
         },
-        status_code=422 if error else 200,
+        status_code=422 if error or confirm_removal else 200,
     )
 
 
@@ -116,14 +123,28 @@ def toggle_paid(
     return _item_response(request, db, class_id, student_id)
 
 
-@write.post("/{class_id}/cancelar", response_class=HTMLResponse)
-def cancel_class(request: Request, db: DbSession, user: CurrentUser, class_id: int) -> Response:
+@write.post("/{class_id}/quitar", response_class=HTMLResponse)
+def remove_class(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    class_id: int,
+    confirmado: Annotated[str, Form()] = "",
+) -> Response:
+    """«Quitar esta clase»: pasada o futura. Si había cobros, primero pide un «sí, quitarla»."""
     cls, _ = _class_or_404(db, class_id)
     try:
-        classes.cancel_class(db, class_id)
+        impact = quitar.remove_class(db, class_id, confirmed=confirmado == "1")
+    except quitar.NeedsConfirmationError as exc:
+        return _roll_call_page(request, db, class_id, confirm_removal=str(exc))
     except classes.ClassError as exc:
         return _roll_call_page(request, db, class_id, error=str(exc))
-    audit.record(db, user.id, AuditAction.CLASS_CANCELLED, AuditTarget.CLASS, class_id, _when(cls))
+    detail = _when(cls)
+    if impact.people:
+        detail += f" · {impact.people} en lista"
+    if impact.paid_cents:
+        detail += f" · {format_eur(impact.paid_cents)} cobrados quitados"
+    audit.record(db, user.id, AuditAction.CLASS_CANCELLED, AuditTarget.CLASS, class_id, detail)
     return RedirectResponse(f"/clases/{class_id}", status_code=303)
 
 

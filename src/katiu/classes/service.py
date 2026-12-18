@@ -95,10 +95,11 @@ def _cards(session: Session, sessions: Sequence[ClassSession]) -> list[SessionCa
 def today_cards(session: Session, today: date) -> tuple[list[SessionCard], list[SessionCard]]:
     """(clases de hoy, próximas clases). Genera antes las que falten."""
     generate_sessions(session, today)
-    todays = ClassSessionRepository(session).on_date(today)
+    # Las quitadas no salen: Kat las ve (y recupera) en «Clases quitadas».
+    todays = [s for s in ClassSessionRepository(session).on_date(today) if not s.cancelled]
     upcoming = session.exec(
         select(ClassSession)
-        .where(col(ClassSession.date) > today)
+        .where(col(ClassSession.date) > today, col(ClassSession.cancelled).is_(False))
         .order_by(col(ClassSession.date), col(ClassSession.start_time))
         .limit(3)
     ).all()
@@ -238,24 +239,11 @@ def _must_be_empty(session: Session, cls: ClassSession, verb: str) -> None:
         raise ClassError(f"Hay {who}. Quítalas de la lista antes de {verb} la clase.")
 
 
-def cancel_class(session: Session, class_id: int) -> ClassSession:
-    """Quita una clase concreta ("este viernes no hay clase"). Se marca, no se borra: si se
-    borrara, el horario la volvería a crear. Solo si nadie está marcado (no se pierden cobros)."""
-    cls = _get_session(session, class_id)
-    if cls.cancelled:
-        raise ClassError("Esa clase ya está cancelada.")
-    _must_be_empty(session, cls, "cancelar")
-    cls.cancelled = True
-    session.add(cls)
-    session.commit()
-    return cls
-
-
 def restore_class(session: Session, class_id: int) -> ClassSession:
-    """Deshace una cancelación."""
+    """Recupera una clase quitada (vuelve vacía: la lista se borró al quitarla)."""
     cls = _get_session(session, class_id)
     if not cls.cancelled:
-        raise ClassError("Esa clase no está cancelada.")
+        raise ClassError("Esa clase no está quitada.")
     clash = session.exec(
         select(ClassSession).where(
             ClassSession.date == cls.date,
@@ -277,7 +265,7 @@ def move_class(session: Session, class_id: int, day: date, start: time) -> Class
     y hora con el mismo tipo, duración y lugar. Devuelve la nueva."""
     cls = _get_session(session, class_id)
     if cls.cancelled:
-        raise ClassError("Esa clase está cancelada. Reactívala antes de moverla.")
+        raise ClassError("Esa clase está quitada. Recupérala antes de moverla.")
     if (day, start) == (cls.date, cls.start_time):
         raise ClassError("Es la misma fecha y hora. Elige otra.")
     _must_be_empty(session, cls, "mover")

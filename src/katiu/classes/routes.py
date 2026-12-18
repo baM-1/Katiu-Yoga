@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from katiu.audit import service as audit
 from katiu.audit.models import AuditAction, AuditTarget
-from katiu.classes import service
+from katiu.classes import quitar, service
 from katiu.core import clock
 from katiu.core.money import to_cents
 from katiu.core.security import verify_csrf
@@ -16,6 +16,7 @@ from katiu.core.templating import templates
 from katiu.core.text import first_name
 from katiu.core.web import CurrentUser, DbSession
 from katiu.dashboard import service as dashboard
+from katiu.flow import quitar as flow_quitar
 from katiu.flow import service as flow
 
 router = APIRouter()
@@ -86,6 +87,35 @@ def past_classes(request: Request, db: DbSession, user: CurrentUser) -> Response
         request,
         "past.html",
         {"section": "hoy", "cards": service.past_cards(db, clock.now()), "today": clock.today()},
+    )
+
+
+@router.get("/clases-quitadas", response_class=HTMLResponse)
+def removed_classes(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    """Clases quitadas (particulares y Flow): para recuperarlas si fue sin querer."""
+    today = clock.today()
+    items = [
+        {
+            "kind": "particular",
+            "id": c.session.id,
+            "date": c.session.date,
+            "start": c.session.start_time,
+            "title": c.plan.name.split(" · ")[0],
+        }
+        for c in quitar.removed_classes(db, today)
+    ] + [
+        {
+            "kind": "flow",
+            "id": c.id,
+            "date": c.date,
+            "start": c.start_time,
+            "title": "Flow" + (" · extra" if c.extra else ""),
+        }
+        for c in flow_quitar.removed_classes(db, today)
+    ]
+    items.sort(key=lambda i: (i["date"], i["start"]), reverse=True)
+    return templates.TemplateResponse(
+        request, "removed.html", {"section": "mas", "items": items, "today": today}
     )
 
 

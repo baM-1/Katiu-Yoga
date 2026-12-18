@@ -6,13 +6,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from katiu.audit import service as audit
+from katiu.audit.models import AuditAction, AuditTarget
 from katiu.core import clock
 from katiu.core.money import to_cents
 from katiu.core.security import verify_csrf
 from katiu.core.templating import templates
 from katiu.core.web import CurrentUser, DbSession
-from katiu.flow import service
-from katiu.flow.models import FlowStatus
+from katiu.flow import quitar, service
+from katiu.flow.models import FlowClass, FlowStatus
 
 router = APIRouter(prefix="/flow")
 write = APIRouter(prefix="/flow", dependencies=[Depends(verify_csrf)])
@@ -22,7 +24,8 @@ MESSAGES = {
     "borrado": "Pago borrado.",
     "editada": "Clase cambiada. Solo esa; las demás siguen igual.",
     "nueva": "Clase extra de Flow creada. Cuando la des, toca «Di» y entra en el corte.",
-    "quitada": "Clase extra borrada.",
+    "recuperada": "Clase recuperada, tal como estaba.",
+    "quitada": "Clase quitada. Si fue sin querer, la tienes en Más → Clases quitadas.",
 }
 
 # Solo se puede volver a pantallas propias (nada de redirecciones a webs ajenas).
@@ -117,13 +120,28 @@ def new_class(
     return _back("/flow", service.period_of(cls.date), f"c-{cls.id}", "nueva")
 
 
-@write.post("/clases/{class_id}/borrar")
-def delete_class(request: Request, db: DbSession, user: CurrentUser, class_id: int) -> Response:
+@write.post("/clases/{class_id}/quitar")
+def remove_class(request: Request, db: DbSession, user: CurrentUser, class_id: int) -> Response:
     try:
-        cls = service.delete_extra(db, class_id)
+        cls = quitar.remove_class(db, class_id)
     except service.FlowError as exc:
         return _page(request, db, service.period_of(clock.today()), error=str(exc), status=422)
+    audit.record(db, user.id, AuditAction.CLASS_CANCELLED, AuditTarget.CLASS, class_id, _when(cls))
     return _back("/flow", service.period_of(cls.date), "clases", "quitada")
+
+
+@write.post("/clases/{class_id}/recuperar")
+def restore_class(db: DbSession, user: CurrentUser, class_id: int) -> Response:
+    try:
+        cls = quitar.restore_class(db, class_id)
+    except service.FlowError:
+        return RedirectResponse("/clases-quitadas", status_code=303)
+    audit.record(db, user.id, AuditAction.CLASS_RESTORED, AuditTarget.CLASS, class_id, _when(cls))
+    return _back("/flow", service.period_of(cls.date), f"c-{cls.id}", "recuperada")
+
+
+def _when(cls: FlowClass) -> str:
+    return f"Flow {cls.date:%d/%m} {cls.start_time:%H:%M}"
 
 
 @write.post("/clases/{class_id}/estado")

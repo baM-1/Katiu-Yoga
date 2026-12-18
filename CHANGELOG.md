@@ -6,6 +6,14 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado (petición de Kat, 18 dic)
+- **Quitar clases, pasadas o futuras** (ADR-0011). Botón «Quitar esta clase» en cada clase
+  particular y «Cambiar o quitar» en cada clase de Flow. La clase desaparece de Hoy, Clases
+  pasadas, Flow y Dinero. Si tenía gente apuntada se borra su lista; si había cobros, la app
+  avisa antes y pide «Sí, quitarla». Solo esa clase; para todas las semanas, «Pausar horario».
+- **Más → Clases quitadas** para recuperarlas. Migración `c3d4e5f6a7b8`
+  (`flow_classes.removed`).
+
 ### Añadido (vigilante de arquitectura)
 - **`herramientas/vigilante/`**: mide cruces entre temas, círculos, núcleo, SQL fuera de
   repositorios y tamaños, con topes que solo bajan. Corre en el CI. No cambia nada de la app.

@@ -111,6 +111,9 @@ def set_contract_price(session: Session, price_cents: int, today: date) -> int:
     return len(future)
 
 
+VISIBLE = col(FlowClass.removed).is_(False)  # las quitadas no salen ni cuentan (ADR-0011)
+
+
 # --- Clases --------------------------------------------------------------------------------
 
 
@@ -164,7 +167,10 @@ def create_extra(
     clash = session.exec(
         select(FlowClass).where(FlowClass.date == day, FlowClass.start_time == start)
     ).first()
-    if clash:
+    if clash and clash.removed and clash.extra:  # una extra quitada no estorba: se sustituye
+        session.delete(clash)
+        session.flush()
+    elif clash:
         raise FlowError(f"Ya hay una clase de Flow ese día a las {start:%H:%M}.")
     cls = FlowClass(
         date=day, start_time=start, duration_min=duration_min, price_cents=price_cents, extra=True
@@ -175,17 +181,6 @@ def create_extra(
     return cls
 
 
-def delete_extra(session: Session, class_id: int) -> FlowClass:
-    """Borra una clase esporádica creada por error. Las del contrato no se borran (volverían a
-    salir solas): para esas está «No di»."""
-    cls = get_class(session, class_id)
-    if not cls.extra:
-        raise FlowError("Las clases del contrato no se borran. Si no la diste, toca «No di».")
-    session.delete(cls)
-    session.commit()
-    return cls
-
-
 def to_mark(session: Session, now: datetime, days: int = 45) -> list[FlowClass]:
     """Clases ya terminadas (de los últimos `days` días) que Kat aún no ha marcado."""
     naive = now.replace(tzinfo=None)
@@ -193,6 +188,7 @@ def to_mark(session: Session, now: datetime, days: int = 45) -> list[FlowClass]:
         select(FlowClass)
         .where(
             FlowClass.status == FlowStatus.PENDING,
+            VISIBLE,
             col(FlowClass.date) <= naive.date(),
             col(FlowClass.date) >= naive.date() - timedelta(days=days),
         )
@@ -236,7 +232,7 @@ def classes_between(session: Session, start: date, end: date) -> list[FlowClass]
     return list(
         session.exec(
             select(FlowClass)
-            .where(col(FlowClass.date) >= start, col(FlowClass.date) <= end)
+            .where(col(FlowClass.date) >= start, col(FlowClass.date) <= end, VISIBLE)
             .order_by(col(FlowClass.date), col(FlowClass.start_time))
         ).all()
     )
@@ -247,7 +243,7 @@ def upcoming(session: Session, today: date, limit: int = 3) -> list[FlowClass]:
     return list(
         session.exec(
             select(FlowClass)
-            .where(col(FlowClass.date) >= today, FlowClass.status != FlowStatus.SKIPPED)
+            .where(col(FlowClass.date) >= today, FlowClass.status != FlowStatus.SKIPPED, VISIBLE)
             .order_by(col(FlowClass.date), col(FlowClass.start_time))
             .limit(limit)
         ).all()
@@ -261,6 +257,7 @@ def given_totals(session: Session, start: date, end: date) -> tuple[int, int]:
             col(FlowClass.date) >= start,
             col(FlowClass.date) <= end,
             FlowClass.status == FlowStatus.GIVEN,
+            VISIBLE,
         )
     ).one()
     return int(count), int(cents)
