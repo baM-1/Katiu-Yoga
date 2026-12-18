@@ -16,12 +16,13 @@
 
 {% if cls.cancelled %}
 <div class="empty">
-  <h2>Clase cancelada</h2>
-  <p>Hoy las esterillas descansan. No sale en Hoy como clase activa y no se puede pasar lista.</p>
+  <h2>Clase quitada</h2>
+  <p>Namasté y a otra cosa: ya no sale en Hoy, ni en Clases pasadas, ni cuenta en Dinero. ¿Fue sin querer? Recupérala (vuelve vacía).</p>
   <form method="post" action="/clases/{{ cls.id }}/reactivar" class="mt-4">
     <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
-    <button class="btn" type="submit">{{ icon("check") }} Reactivar la clase</button>
+    <button class="btn" type="submit">{{ icon("check") }} Recuperar la clase</button>
   </form>
+  <p class="mt-4"><a href="/clases-quitadas">Ver todas las clases quitadas</a></p>
 </div>
 {% else %}
 <div class="search mt-2">
@@ -63,17 +64,34 @@
 </section>
 {% endif %}
 
-<details class="disclosure mt-6" id="opciones"{% if error %} open{% endif %}>
-  <summary>{{ icon("calendar") }} Cancelar o mover esta clase</summary>
+<section class="section" id="quitar" aria-labelledby="h-quitar">
+  <h2 id="h-quitar" class="visually-hidden">Quitar esta clase</h2>
+  {% if confirm_removal %}
+  <div class="notice notice--error" role="alert">
+    <p>{{ confirm_removal }}</p>
+    <form method="post" action="/clases/{{ cls.id }}/quitar" class="mt-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+      <input type="hidden" name="confirmado" value="1">
+      <button class="btn btn--block" type="submit">Sí, quitarla</button>
+    </form>
+    <a class="btn btn--ghost btn--block mt-2" href="/clases/{{ cls.id }}">No, dejarla</a>
+  </div>
+  {% else %}
+  <form method="post" action="/clases/{{ cls.id }}/quitar" data-confirm="¿Quitar la clase del {{ human_date(cls.date) }} a las {{ cls.start_time.strftime('%H:%M') }}? Si hay gente apuntada, se borra su lista.">
+    <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
+    <button class="btn btn--ghost btn--block" type="submit">{{ icon("close") }} Quitar esta clase</button>
+  </form>
+  <p class="muted mt-2">{% if is_past %}¿No la diste? Quítala y deja de salir en Clases pasadas.{% else %}¿No la vas a dar? Quítala solo esta vez.{% endif %}{% if cls.schedule_slot_id %} ¿Ya no la das ninguna semana? <a href="/ajustes/horario">Pausa el horario</a>.{% endif %}</p>
+  {% endif %}
+</section>
+
+{% if not is_past %}
+<details class="disclosure mt-4" id="opciones"{% if error %} open{% endif %}>
+  <summary>{{ icon("calendar") }} Mover esta clase</summary>
   <div class="disclosure__body">
     {% if totals.people %}
-    <p class="muted">Hay {{ totals.people }} {{ "persona marcada" if totals.people == 1 else "personas marcadas" }}. Para cancelar o mover la clase, quítalas antes de la lista.</p>
+    <p class="muted">Hay {{ totals.people }} {{ "persona marcada" if totals.people == 1 else "personas marcadas" }}. Para mover la clase, quítalas antes de la lista.</p>
     {% else %}
-    <form method="post" action="/clases/{{ cls.id }}/cancelar" data-confirm="¿Cancelar la clase del {{ human_date(cls.date) }} a las {{ cls.start_time.strftime('%H:%M') }}?">
-      <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
-      <p class="muted">Solo esta vez. Tu horario fijo sigue igual.</p>
-      <button class="btn btn--ghost btn--block" type="submit">Cancelar solo esta clase</button>
-    </form>
     <form method="post" action="/clases/{{ cls.id }}/mover" class="stack">
       <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
       <p class="muted">¿Cambia solo esta semana? Elige el nuevo día y hora. Tu horario fijo sigue igual.</p>
@@ -88,6 +106,7 @@
     {% endif %}
   </div>
 </details>
+{% endif %}
 
 {% with oob=false %}{% include "_totals.html" %}{% endwith %}
 {% endif %}

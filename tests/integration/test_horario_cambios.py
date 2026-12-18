@@ -1,4 +1,4 @@
-"""Cambios de horario: cancelar una clase, moverla solo una semana y cambiar una clase fija."""
+"""Cambios de horario: quitar una clase, moverla solo una semana y cambiar una clase fija."""
 
 from datetime import date, time, timedelta
 
@@ -7,9 +7,12 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, col, select
 
 from katiu.attendance import service as attendance
+from katiu.attendance.models import Attendance
 from katiu.audit.models import AuditAction, AuditEvent
 from katiu.classes import service
 from katiu.classes.models import ClassSession, Plan, ScheduleSlot
+from katiu.payments import service as payments
+from katiu.payments.models import Payment
 from katiu.students.models import Student
 from tests.conftest import FRIDAY, csrf_from
 
@@ -33,34 +36,57 @@ def _fridays(session: Session, slot: ScheduleSlot) -> list[ClassSession]:
     )
 
 
-def test_cancelar_no_se_regenera(session: Session, friday_slot: ScheduleSlot) -> None:
+def test_quitar_no_se_regenera_y_desaparece_de_hoy(
+    session: Session, friday_slot: ScheduleSlot
+) -> None:
     first = _fridays(session, friday_slot)[0]
-    service.cancel_class(session, first.id or 0)
+    service.remove_class(session, first.id or 0)
     assert service.generate_sessions(session, MONDAY) == 0  # no vuelve a aparecer
     session.refresh(first)
     assert first.cancelled
-    todays, _ = service.today_cards(session, first.date)
-    assert [c.session.cancelled for c in todays] == [True]
+    todays, upcoming = service.today_cards(session, first.date)
+    assert todays == []
+    _, upcoming = service.today_cards(session, MONDAY)
+    assert first.id not in [c.session.id for c in upcoming]
+    assert [c.session.id for c in service.removed_classes(session, first.date)] == [first.id]
     service.restore_class(session, first.id or 0)
     session.refresh(first)
     assert not first.cancelled
 
 
-def test_cancelar_con_gente_no_deja(
+def test_quitar_con_gente_sin_pagar_borra_la_lista(
     session: Session, friday_slot: ScheduleSlot, students: list[Student]
 ) -> None:
     first = _fridays(session, friday_slot)[0]
     attendance.toggle_attendance(session, first.id or 0, students[0].id or 0)
-    with pytest.raises(service.ClassError, match="1 persona marcada"):
-        service.cancel_class(session, first.id or 0)
+    impact = service.remove_class(session, first.id or 0)
+    assert (impact.people, impact.paid_cents) == (1, 0)
+    assert session.exec(select(Attendance)).all() == []
+    assert payments.balance_cents(session, students[0].id or 0) == 0  # ya no debe esa clase
+
+
+def test_quitar_con_cobros_pide_confirmar_y_los_quita_de_dinero(
+    session: Session, friday_slot: ScheduleSlot, students: list[Student]
+) -> None:
+    first = _fridays(session, friday_slot)[0]
+    attendance.toggle_attendance(session, first.id or 0, students[0].id or 0)
+    attendance.toggle_paid(session, first.id or 0, students[0].id or 0, first.date)
+    with pytest.raises(service.NeedsConfirmationError, match="30 € cobrados"):
+        service.remove_class(session, first.id or 0)
+    session.refresh(first)
+    assert not first.cancelled  # sin el «sí», no se toca nada
+    service.remove_class(session, first.id or 0, confirmed=True)
+    assert session.exec(select(Payment)).all() == []
+    assert session.exec(select(Attendance)).all() == []
+    assert payments.balance_cents(session, students[0].id or 0) == 0
 
 
 def test_clase_cancelada_no_deja_pasar_lista(
     session: Session, friday_slot: ScheduleSlot, students: list[Student]
 ) -> None:
     first = _fridays(session, friday_slot)[0]
-    service.cancel_class(session, first.id or 0)
-    with pytest.raises(attendance.AttendanceError, match="cancelada"):
+    service.remove_class(session, first.id or 0)
+    with pytest.raises(attendance.AttendanceError, match="quitada"):
         attendance.toggle_attendance(session, first.id or 0, students[0].id or 0)
 
 
@@ -127,15 +153,17 @@ def test_cambiar_hora_choca_con_otra(
 
 def test_pantallas(logged: TestClient, session: Session, friday_class: ClassSession) -> None:
     page = logged.get(f"/clases/{friday_class.id}")
-    assert "Cancelar o mover esta clase" in page.text
+    assert "Quitar esta clase" in page.text
     token = csrf_from(page.text)
     res = logged.post(
-        f"/clases/{friday_class.id}/cancelar",
+        f"/clases/{friday_class.id}/quitar",
         data={"csrf_token": token},
         follow_redirects=False,
     )
     assert res.status_code == 303
-    assert "Clase cancelada" in logged.get(f"/clases/{friday_class.id}").text
+    assert "Clase quitada" in logged.get(f"/clases/{friday_class.id}").text
+    assert "Recuperar" in logged.get("/clases-quitadas").text
+    assert "Clases quitadas" in logged.get("/mas").text
     res = logged.post(
         f"/clases/{friday_class.id}/reactivar", data={"csrf_token": token}, follow_redirects=False
     )
@@ -166,3 +194,22 @@ def test_pantalla_cambiar_horario(logged: TestClient, friday_slot: ScheduleSlot)
         follow_redirects=False,
     )
     assert res.status_code == 303
+
+
+def test_pantalla_quitar_clase_pasada_con_cobro_pide_el_si(
+    logged: TestClient, session: Session, friday_class: ClassSession, students: list[Student]
+) -> None:
+    attendance.toggle_attendance(session, friday_class.id or 0, students[0].id or 0)
+    attendance.toggle_paid(session, friday_class.id or 0, students[0].id or 0, FRIDAY)
+    token = csrf_from(logged.get(f"/clases/{friday_class.id}").text)
+    res = logged.post(f"/clases/{friday_class.id}/quitar", data={"csrf_token": token})
+    assert res.status_code == 422 and "Sí, quitarla" in res.text and "30 € cobrados" in res.text
+    res = logged.post(
+        f"/clases/{friday_class.id}/quitar",
+        data={"csrf_token": token, "confirmado": "1"},
+        follow_redirects=False,
+    )
+    assert res.status_code == 303
+    session.refresh(friday_class)
+    assert friday_class.cancelled
+    assert session.exec(select(Payment)).all() == []

@@ -43,7 +43,7 @@
 
 <section class="section" id="clases">
   <h2>Clases del periodo</h2>
-  <p class="muted">Nada se marca solo: cuando des una clase, toca «Di» y entra en el corte. ¿Festivo o no hubo clase? Toca «No di».</p>
+  <p class="muted">Nada se marca solo: cuando des una clase, toca «Di» y entra en el corte. ¿Festivo o no hubo clase? Toca «No di». ¿Sobra de la lista? «Cambiar o quitar».</p>
 
   {% set f = form %}
   <details class="disclosure mt-4" id="nueva"{% if f %} open{% endif %}>
@@ -84,7 +84,7 @@
         {% endfor %}
       </div>
       <details class="flow-item__edit">
-        <summary>{{ icon("edit") }} Cambiar hora o precio</summary>
+        <summary>{{ icon("edit") }} Cambiar o quitar</summary>
         <form class="price-form" method="post" action="/flow/clases/{{ c.id }}">
           <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
           <div class="form-row">
@@ -95,12 +95,10 @@
           </div>
           <button class="btn" type="submit">{{ icon("check") }} Guardar</button>
         </form>
-        {% if c.extra %}
-        <form method="post" action="/flow/clases/{{ c.id }}/borrar" data-confirm="¿Borrar la clase extra del {{ short_date(c.date) }}?">
+        <form method="post" action="/flow/clases/{{ c.id }}/quitar" data-confirm="¿Quitar la clase de Flow del {{ short_date(c.date) }}? Deja de verse y no cuenta para el corte.">
           <input type="hidden" name="csrf_token" value="{{ csrf(request) }}">
-          <button class="link-btn" type="submit">Borrar esta clase extra</button>
+          <button class="link-btn" type="submit">{{ icon("close") }} Quitar esta clase</button>
         </form>
-        {% endif %}
       </details>
     </li>
     {% endfor %}

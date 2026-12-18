@@ -6,6 +6,14 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Cambiado (petición de Kat, 18 dic)
+- **Quitar clases, pasadas o futuras** (ADR-0011). Botón «Quitar esta clase» en cada clase
+  particular y «Cambiar o quitar» en cada clase de Flow. La clase desaparece de Hoy, Clases
+  pasadas, Flow y Dinero. Si tenía gente apuntada se borra su lista; si había cobros, la app
+  avisa antes y pide «Sí, quitarla». Solo esa clase; para todas las semanas, «Pausar horario».
+- **Más → Clases quitadas** para recuperarlas. Migración `c3d4e5f6a7b8`
+  (`flow_classes.removed`).
+
 ### Cambiado (mejoras pedidas por Kat, 6 dic)
 - **Nada se marca solo.** Las clases de Flow ya no cuentan como dadas al pasar: Kat toca «Di»
   o «No di». Las que ya pasaron y siguen sin marcar salen en Hoy → **Por apuntar**.

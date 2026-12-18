@@ -226,7 +226,7 @@ def test_precio_de_flow_editable_solo_hacia_adelante(
     assert logged.post("/ajustes/tarifas/flow", data={"price": "x"}).status_code == 422
 
 
-def test_clase_extra_desde_la_pestana_flow_y_borrarla(
+def test_clase_extra_desde_la_pestana_flow_y_quitarla(
     logged: TestClient, session: Session, fixed_today: date
 ) -> None:
     res = logged.post(
@@ -240,14 +240,40 @@ def test_clase_extra_desde_la_pestana_flow_y_borrarla(
     assert "Extra" in logged.get("/flow").text
     dup = logged.post("/flow/clases/nueva", data={"day": "2026-12-06", "start_time": "11:30"})
     assert dup.status_code == 422 and "Ya hay una clase de Flow" in dup.text
-    # Las del contrato no se borran; las extra sí.
-    contract = session.exec(select(FlowClass).where(col(FlowClass.extra).is_(False))).first()
-    assert contract is not None
-    assert logged.post(f"/flow/clases/{contract.id}/borrar").status_code == 422
-    res = logged.post(f"/flow/clases/{extra.id}/borrar", follow_redirects=False)
+    res = logged.post(f"/flow/clases/{extra.id}/quitar", follow_redirects=False)
+    assert res.status_code == 303 and "ok=quitada" in res.headers["location"]
+    session.refresh(extra)
+    assert extra.removed
+    assert "Extra" not in logged.get("/flow").text
+    # Una extra quitada no impide crear otra a esa misma hora.
+    again = logged.post(
+        "/flow/clases/nueva",
+        data={"day": "2026-12-06", "start_time": "11:30"},
+        follow_redirects=False,
+    )
+    assert again.status_code == 303
+
+
+def test_quitar_clase_del_contrato_no_cuenta_ni_vuelve_y_se_recupera(
+    logged: TestClient, session: Session, fixed_today: date
+) -> None:
+    flow.generate(session, TODAY)
+    past = session.exec(select(FlowClass).where(FlowClass.date == date(2026, 11, 26))).one()
+    flow.set_status(session, past.id or 0, FlowStatus.GIVEN)
+    before = flow.summary(session, flow.period_of(TODAY))
+    res = logged.post(f"/flow/clases/{past.id}/quitar", follow_redirects=False)
     assert res.status_code == 303
-    session.expire_all()
-    assert session.exec(select(FlowClass).where(col(FlowClass.extra))).first() is None
+    after = flow.summary(session, flow.period_of(TODAY))
+    assert after.given == before.given - 1
+    assert after.owed_cents == before.owed_cents - past.price_cents
+    assert past.id not in [c.id for c in after.classes]
+    assert flow.generate(session, TODAY) == 0  # el contrato no la vuelve a crear
+    page = logged.get("/clases-quitadas")
+    assert "Flow" in page.text and "Recuperar" in page.text
+    res = logged.post(f"/flow/clases/{past.id}/recuperar", follow_redirects=False)
+    assert res.status_code == 303
+    session.refresh(past)
+    assert not past.removed and past.status == FlowStatus.GIVEN  # vuelve tal como estaba
 
 
 def test_nueva_clase_esporadica_de_flow_con_su_precio(

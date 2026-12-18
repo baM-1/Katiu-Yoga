@@ -89,6 +89,35 @@ def past_classes(request: Request, db: DbSession, user: CurrentUser) -> Response
     )
 
 
+@router.get("/clases-quitadas", response_class=HTMLResponse)
+def removed_classes(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    """Clases quitadas (particulares y Flow): para recuperarlas si fue sin querer."""
+    today = clock.today()
+    items = [
+        {
+            "kind": "particular",
+            "id": c.session.id,
+            "date": c.session.date,
+            "start": c.session.start_time,
+            "title": c.plan.name.split(" · ")[0],
+        }
+        for c in service.removed_classes(db, today)
+    ] + [
+        {
+            "kind": "flow",
+            "id": c.id,
+            "date": c.date,
+            "start": c.start_time,
+            "title": "Flow" + (" · extra" if c.extra else ""),
+        }
+        for c in flow.removed_classes(db, today)
+    ]
+    items.sort(key=lambda i: (i["date"], i["start"]), reverse=True)
+    return templates.TemplateResponse(
+        request, "removed.html", {"section": "mas", "items": items, "today": today}
+    )
+
+
 @write.post("/clases/{class_id}/confirmar")
 def confirm(db: DbSession, user: CurrentUser, class_id: int) -> Response:
     try:

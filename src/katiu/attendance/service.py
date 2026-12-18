@@ -148,7 +148,7 @@ def roster_item(session: Session, class_session_id: int, student_id: int) -> Ros
 def _open_class(session: Session, class_session_id: int) -> ClassSession:
     cls = _get_class(session, class_session_id)
     if cls.cancelled:
-        raise AttendanceError("Esta clase está cancelada. Reactívala para pasar lista.")
+        raise AttendanceError("Esta clase está quitada (cancelada). Recupérala para pasar lista.")
     return cls
 
 

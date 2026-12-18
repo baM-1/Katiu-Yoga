@@ -13,6 +13,8 @@ from sqlmodel import Session, col, func, select
 from katiu.attendance.models import Attendance
 from katiu.classes.models import ClassSession, Plan, PlanKind, ScheduleSlot
 from katiu.classes.repository import ClassSessionRepository, PlanRepository, ScheduleSlotRepository
+from katiu.core.money import format_eur
+from katiu.payments.models import Payment
 
 GENERATION_DAYS = 14  # siempre hay dos semanas de clases generadas por delante
 
@@ -95,10 +97,11 @@ def _cards(session: Session, sessions: Sequence[ClassSession]) -> list[SessionCa
 def today_cards(session: Session, today: date) -> tuple[list[SessionCard], list[SessionCard]]:
     """(clases de hoy, próximas clases). Genera antes las que falten."""
     generate_sessions(session, today)
-    todays = ClassSessionRepository(session).on_date(today)
+    # Las quitadas no salen: Kat las ve (y recupera) en «Clases quitadas».
+    todays = [s for s in ClassSessionRepository(session).on_date(today) if not s.cancelled]
     upcoming = session.exec(
         select(ClassSession)
-        .where(col(ClassSession.date) > today)
+        .where(col(ClassSession.date) > today, col(ClassSession.cancelled).is_(False))
         .order_by(col(ClassSession.date), col(ClassSession.start_time))
         .limit(3)
     ).all()
@@ -238,24 +241,77 @@ def _must_be_empty(session: Session, cls: ClassSession, verb: str) -> None:
         raise ClassError(f"Hay {who}. Quítalas de la lista antes de {verb} la clase.")
 
 
-def cancel_class(session: Session, class_id: int) -> ClassSession:
-    """Quita una clase concreta ("este viernes no hay clase"). Se marca, no se borra: si se
-    borrara, el horario la volvería a crear. Solo si nadie está marcado (no se pierden cobros)."""
+@dataclass(frozen=True)
+class RemovalImpact:
+    """Lo que se pierde al quitar una clase: gente apuntada y dinero ya cobrado."""
+
+    people: int
+    paid_cents: int
+
+
+class NeedsConfirmationError(ClassError):
+    """Quitar la clase borraría cobros: Kat tiene que decir «sí, quitarla»."""
+
+    def __init__(self, impact: RemovalImpact) -> None:
+        self.impact = impact
+        paid = format_eur(impact.paid_cents, decimals=False)
+        super().__init__(f"Había {paid} cobrados en esta clase. Si la quitas, saldrán de Dinero.")
+
+
+def removal_impact(session: Session, class_id: int) -> RemovalImpact:
+    atts = session.exec(select(Attendance).where(Attendance.class_session_id == class_id)).all()
+    ids = [a.id for a in atts]
+    paid = session.exec(
+        select(func.coalesce(func.sum(Payment.amount_cents), 0)).where(
+            col(Payment.attendance_id).in_(ids)
+        )
+    ).one()
+    return RemovalImpact(people=len(atts), paid_cents=int(paid))
+
+
+def remove_class(session: Session, class_id: int, *, confirmed: bool = False) -> RemovalImpact:
+    """Quita una clase, pasada o futura ("esta no la doy" / "esta no la di"). Desaparece de Hoy
+    y de Clases pasadas, y su lista se borra (con sus cobros, si Kat lo confirma). La fila se
+    marca, no se borra: si se borrara, el horario la volvería a crear (ADR-0011). Se recupera
+    desde «Clases quitadas», vacía."""
     cls = _get_session(session, class_id)
     if cls.cancelled:
-        raise ClassError("Esa clase ya está cancelada.")
-    _must_be_empty(session, cls, "cancelar")
+        raise ClassError("Esa clase ya está quitada.")
+    impact = removal_impact(session, class_id)
+    if impact.paid_cents and not confirmed:
+        raise NeedsConfirmationError(impact)
+    atts = session.exec(select(Attendance).where(Attendance.class_session_id == class_id)).all()
+    ids = [a.id for a in atts]
+    for payment in session.exec(select(Payment).where(col(Payment.attendance_id).in_(ids))).all():
+        session.delete(payment)
+    session.flush()
+    for att in atts:
+        session.delete(att)
     cls.cancelled = True
     session.add(cls)
     session.commit()
-    return cls
+    return impact
+
+
+def removed_classes(session: Session, today: date, days: int = 90) -> list[SessionCard]:
+    """Clases quitadas (o movidas) de los últimos `days` días y las futuras, la más reciente
+    primero: para recuperarlas si fue un error."""
+    rows = session.exec(
+        select(ClassSession)
+        .where(
+            col(ClassSession.cancelled).is_(True),
+            col(ClassSession.date) >= today - timedelta(days=days),
+        )
+        .order_by(col(ClassSession.date).desc(), col(ClassSession.start_time).desc())
+    ).all()
+    return _cards(session, rows)
 
 
 def restore_class(session: Session, class_id: int) -> ClassSession:
-    """Deshace una cancelación."""
+    """Recupera una clase quitada (vuelve vacía: la lista se borró al quitarla)."""
     cls = _get_session(session, class_id)
     if not cls.cancelled:
-        raise ClassError("Esa clase no está cancelada.")
+        raise ClassError("Esa clase no está quitada.")
     clash = session.exec(
         select(ClassSession).where(
             ClassSession.date == cls.date,
@@ -277,7 +333,7 @@ def move_class(session: Session, class_id: int, day: date, start: time) -> Class
     y hora con el mismo tipo, duración y lugar. Devuelve la nueva."""
     cls = _get_session(session, class_id)
     if cls.cancelled:
-        raise ClassError("Esa clase está cancelada. Reactívala antes de moverla.")
+        raise ClassError("Esa clase está quitada. Recupérala antes de moverla.")
     if (day, start) == (cls.date, cls.start_time):
         raise ClassError("Es la misma fecha y hora. Elige otra.")
     _must_be_empty(session, cls, "mover")
